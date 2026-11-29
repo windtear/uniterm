@@ -39,8 +39,8 @@
             <MenuItem @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
           </template>
           <MenuDivider />
-          <MenuItem v-if="!SSH_ONLY" @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
-          <MenuItem v-if="!SSH_ONLY" @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
+          <MenuItem @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
+          <MenuItem @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
         </Menu>
       </div>
 

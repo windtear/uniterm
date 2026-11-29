@@ -16,8 +16,6 @@ const componentPaths = [
   // alias key so Vite resolves them to the shared stub as well.
   './RecordList.vue',
   './TerminalPlayer.vue',
-  './ImportDialog.vue',
-  './ExportDialog.vue',
   './UpdateDialog.vue',
   'RDPTabContent.vue',
   'VNCTabContent.vue',
@@ -67,8 +65,6 @@ const componentPaths = [
   'firewall/FirewallTabContent.vue',
   'localsrv/LocalServices.vue',
   'MonitorOverviewSidebar.vue',
-  'ExportDialog.vue',
-  'ImportDialog.vue',
   'UpdateDialog.vue',
   'RecordList.vue',
   'TerminalPlayer.vue',

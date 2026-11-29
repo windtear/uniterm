@@ -156,18 +156,6 @@ func (a *App) QuitApp() {
 	a.app.Quit()
 }
 
-func (a *App) OpenDirectoryDialog(startDir ...string) (string, error) {
-	return "", errOptionalFeature
-}
-
-func (a *App) OpenMultipleFilesDialog(startDir ...string) ([]string, error) {
-	return nil, errOptionalFeature
-}
-
-func (a *App) SaveFileDialogFiltered(title, defaultName, filterDisplayName, filterPattern string, startDir ...string) (string, error) {
-	return "", errOptionalFeature
-}
-
 func (a *App) LaunchMstsc(config session.ConnectionConfig) error {
 	return errOptionalFeature
 }
@@ -184,15 +172,7 @@ func (a *App) GetSaveTempPath(fileName string) (string, error) {
 	return filepath.Join(dir, strings.ReplaceAll(name, string(filepath.Separator), "_")), nil
 }
 
-func (a *App) SaveFileDialog(defaultName string, startDir ...string) (string, error) {
-	return "", errOptionalFeature
-}
-
 func (a *App) FrontendLog(tag string, message string) {}
-
-func (a *App) OpenFileDialogFiltered(title, filterDisplayName, filterPattern string, startDir ...string) (string, error) {
-	return "", errOptionalFeature
-}
 
 func (a *App) OpenKubeconfigFile() (string, error) {
 	return "", errOptionalFeature

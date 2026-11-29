@@ -201,8 +201,8 @@
         <MenuDivider />
 
         <!-- 导入 / 导出连接 -->
-        <MenuItem v-if="!SSH_ONLY" @click="openImport">{{ t('importExport.import') }}</MenuItem>
-        <MenuItem v-if="!SSH_ONLY" @click="openExport">{{ t('importExport.export') }}</MenuItem>
+        <MenuItem @click="openImport">{{ t('importExport.import') }}</MenuItem>
+        <MenuItem @click="openExport">{{ t('importExport.export') }}</MenuItem>
 
         <MenuDivider />
 
@@ -215,8 +215,8 @@
         <MenuItem v-if="!SSH_ONLY && !isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
-      <ImportDialog v-if="!SSH_ONLY" v-model:visible="showImportDialog" />
-      <ExportDialog v-if="!SSH_ONLY" v-model:visible="showExportDialog" />
+      <ImportDialog v-model:visible="showImportDialog" />
+      <ExportDialog v-model:visible="showExportDialog" />
     </div>
 
     <!-- Web edition account menu: renders nothing unless /api/web/mode reports
