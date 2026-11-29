@@ -1,4 +1,5 @@
 //go:build windows
+// +build windows
 
 package main
 
@@ -24,7 +25,6 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/ys-ll/uniterm/backend/platform"
-	"github.com/ys-ll/uniterm/backend/session"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
@@ -65,68 +65,12 @@ func (a *App) GetAvailableShells() []string {
 	add("pwsh.exe")
 	add("powershell.exe")
 	add("cmd.exe")
-	// CMD (Clink) rides the user's installed clink (1.1+); the Tabby-style
-	// profile tuning happens at session start (backend/session/local_clink.go).
-	if clink := findClink(); clink != "" {
-		shells = append(shells, session.ClinkShellPathPrefix+clink)
-	}
-	// A user-configured Git Bash location (settings.gitBashPath) wins over the
-	// auto-probed ones, so it is listed first among the bash shells.
-	if a.settingsStore != nil {
-		if st, err := a.settingsStore.Load(); err == nil {
-			if p := resolveGitBashPath(st.GitBashPath, fileExists); p != "" {
-				add(p)
-			}
-		}
-	}
-	for _, p := range gitBashCandidates() {
-		add(p)
-	}
-	for _, p := range []string{
-		`C:\Program Files\Git\bin\bash.exe`,
-		`C:\Program Files (x86)\Git\bin\bash.exe`,
-		`C:\ProgramData\chocolatey\bin\bash.exe`,
-	} {
-		add(p)
-	}
-	// Third-party shells (Cygwin, MSYS2, Nushell): probe well-known install
-	// locations and the registry so they are offered automatically, without
-	// any user configuration. Added after the built-ins and before the
-	// generic PATH bash.exe fallback, whose System32 hit they preempt when a
-	// real bash exists.
-	for _, sh := range detectThirdPartyShells(probeCygwinRootdir(),
-		func(p string) bool {
-			_, err := os.Stat(p)
-			return err == nil
-		},
-		exec.LookPath) {
-		add(sh)
-	}
+	// SSH-only build: local shell discovery stays limited to common shells;
+	// clink/admin/WSL/local-terminal entries belong to the optional local feature.
 	if !hasShell("bash.exe") {
 		add("bash.exe")
 	}
-	if distros, _ := listWSLDistros(); len(distros) > 0 {
-		for _, d := range distros {
-			shells = append(shells, "wsl://"+d)
-		}
-	}
-	// Administrator variants ride on the detected cmd/powershell paths (UAC
-	// elevation via the broker in backend/session/local_admin_windows.go).
-	// Only offered when uniTerm itself is unelevated — as admin they would be
-	// indistinguishable duplicates of the plain entries.
-	if !session.IsProcessElevated() {
-		for _, sh := range shells {
-			base := strings.ToLower(filepath.Base(sh))
-			if base == "cmd.exe" || base == "powershell.exe" {
-				shells = append(shells, session.AdminShellPathPrefix+sh)
-			}
-		}
-		for _, sh := range shells {
-			if _, ok := session.ParseClinkShellPath(sh); ok {
-				shells = append(shells, session.AdminShellPathPrefix+sh)
-			}
-		}
-	}
+
 	return shells
 }
 

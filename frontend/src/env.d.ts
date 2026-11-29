@@ -1,11 +1,6 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_VERSION: string
-}
-
-declare module '*.vue' {
-  import type { DefineComponent } from 'vue'
-  const component: DefineComponent<{}, {}, any>
-  export default component
+  readonly VITE_SSH_ONLY?: string
+  readonly VITE_VERSION?: string
 }

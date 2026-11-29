@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package main
 
 import (
@@ -292,7 +295,12 @@ func (a *App) DBBrowseTable(sessionID, dbName, tableName string, options databas
 	res, err := database.BrowseTable(p, ds.DB(), dbName, tableName, options)
 	log.Writef("[DBBrowseTable] EXIT db=%s table=%s rows=%d took=%v err=%v",
 		dbName, tableName,
-		func() int { if res != nil { return len(res.Rows) }; return -1 }(), time.Since(start), err)
+		func() int {
+			if res != nil {
+				return len(res.Rows)
+			}
+			return -1
+		}(), time.Since(start), err)
 	return res, err
 }
 

@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -116,7 +120,7 @@ func (s *SMBSession) startKeepAlive() {
 	}
 }
 
-func (s *SMBSession) Write(data []byte) error  { return nil }
+func (s *SMBSession) Write(data []byte) error     { return nil }
 func (s *SMBSession) Resize(cols, rows int) error { return nil }
 
 func (s *SMBSession) Disconnect() error {
@@ -1041,4 +1045,3 @@ func (s *SMBSession) uploadFile(task *TransferTask, localPath, remotePath string
 			return err
 		})
 }
-

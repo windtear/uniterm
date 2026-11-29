@@ -17,6 +17,7 @@ import { useSessionStore } from '../stores/sessionStore'
 import { fileTransferProto, fileTransferDisabled } from '../utils/fileTransferUtils'
 import { parseWslFromShell } from '../utils/shellLabel'
 import { t } from '../i18n'
+import { SSH_ONLY, isSSHOnlyConnectionType } from '../features/sshOnly'
 import { msg } from '../services/message'
 import type { ConnectionConfig, MemberConnectResult } from '../types/session'
 
@@ -77,6 +78,10 @@ export async function launchConnection(config: ConnectionConfig, opts: LaunchOpt
     config.id = `conn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
   }
 
+  if (SSH_ONLY && !isSSHOnlyConnectionType(config.type)) {
+    msg.error(t('conn.sshOnlyUnsupported'))
+    return
+  }
   const spec = SPECS[config.type]
   if (spec) {
     await runSpec(config.type, config, spec, opts)

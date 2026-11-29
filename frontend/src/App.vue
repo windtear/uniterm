@@ -54,35 +54,35 @@
               :panel-id="activeTab.panelId"
             />
             <RDPTabContent
-              v-else-if="activeTab.type === 'rdp'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'rdp'"
               :key="activeTab.id"
               :panel-id="activeTab.panelId"
               :config="getPanelConfig(activeTab.panelId)"
               :session-id="getPanelSessionId(activeTab.panelId)"
             />
             <VNCTabContent
-              v-else-if="activeTab.type === 'vnc'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'vnc'"
               :key="activeTab.id"
               :panel-id="activeTab.panelId"
               :config="getPanelConfig(activeTab.panelId)"
               :session-id="getPanelSessionId(activeTab.panelId)"
             />
             <SPICETabContent
-              v-else-if="activeTab.type === 'spice'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'spice'"
               :key="activeTab.id"
               :panel-id="activeTab.panelId"
               :config="getPanelConfig(activeTab.panelId)"
               :session-id="getPanelSessionId(activeTab.panelId)"
             />
             <X11DesktopTabContent
-              v-else-if="activeTab.type === 'x11-desktop'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'x11-desktop'"
               :key="activeTab.id"
               :panel-id="activeTab.panelId"
               :config="getPanelConfig(activeTab.panelId)"
               :session-id="getPanelSessionId(activeTab.panelId)"
             />
             <DBTabContent
-              v-else-if="activeTab.type === 'database'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'database'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
               :host-name="getPanelConfig(activeTab.panelId)?.host || ''"
@@ -90,34 +90,34 @@
               :db-type="getPanelConfig(activeTab.panelId)?.dbType || ''"
             />
             <RedisTabContent
-              v-else-if="activeTab.type === 'redis'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'redis'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
               :key-separator="getPanelConfig(activeTab.panelId)?.redisKeySeparator ?? ''"
             />
             <MongoDBTabContent
-              v-else-if="activeTab.type === 'mongodb'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'mongodb'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
             />
             <ElasticsearchTabContent
-              v-else-if="activeTab.type === 'elasticsearch' || activeTab.type === 'opensearch'"
+              v-else-if="!SSH_ONLY && (activeTab.type === 'elasticsearch' || activeTab.type === 'opensearch')"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
             />
             <MonitorTabContent
-              v-else-if="activeTab.type === 'monitor'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'monitor'"
               :key="activeTab.id"
               :session-id="getPanelSessionId(activeTab.panelId) || ''"
             />
             <K8sTabContent
-              v-else-if="activeTab.type === 'k8s'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'k8s'"
               :key="activeTab.id"
               :tab="activeTab"
               :connection="k8sConnectionForTab(activeTab)"
             />
             <ContainerTabContent
-              v-else-if="activeTab.type === 'container'"
+              v-else-if="!SSH_ONLY && activeTab.type === 'container'"
               :key="activeTab.id"
               :tab="activeTab"
             />
@@ -184,13 +184,12 @@
     <EncryptionModeDialog v-model:visible="encryptVisible" :existing-secrets="credStore.status.existingSecrets" @done="onEncryptDone" />
     <CredentialUnlockDialog v-model:visible="unlockVisible" @done="onUnlockDone" @reset="onReset" />
     <MobileKeyBar v-if="keyBarSessionId" :key="keyBarSessionId" :session-id="keyBarSessionId" />
+    <template v-if="!SSH_ONLY">
     <NetworkScanTabContent v-model:visible="netscanVisible" @new-connection="onNetscanNewConnection" />
-    <!-- Policy-gated panels: mounted only when the server policy bound their
-         feature group, so a default-deny web deployment never calls an
-         unbound method (the capture panel fetches interfaces on mount). -->
     <PacketCaptureTabContent v-if="features.enabled('packetCapture')" v-model:visible="packetcapVisible" />
     <FirewallTabContent v-if="features.enabled('firewall')" v-model:visible="firewallVisible" />
     <LocalServices v-if="features.enabled('localServices')" v-model:visible="localServicesVisible" />
+    </template>
     <HostKeyChangedDialog />
   </div>
   </el-config-provider>
@@ -253,6 +252,7 @@ import type { MCPApprovalRequest } from './types/mcp'
 import Menu from './components/Menu.vue'
 import MenuItem from './components/MenuItem.vue'
 import { ElMessageBox, ElCheckbox } from 'element-plus'
+import { SSH_ONLY } from './features/sshOnly'
 import { useConnectionStore } from './stores/connectionStore'
 import { useTabStore } from './stores/tabStore'
 import { usePanelStore } from './stores/panelStore'

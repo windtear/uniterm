@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -6,11 +10,11 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 
-	utls "github.com/refraction-networking/utls"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"github.com/gorilla/websocket"
+	utls "github.com/refraction-networking/utls"
 	"github.com/ys-ll/uniterm/backend/log"
 	"io"
 	"net"
@@ -836,7 +840,6 @@ func mstscClientHelloSpec(host string, maxVersion uint16) *utls.ClientHelloSpec 
 		},
 	}
 }
-
 
 // --- X.224 helpers -----------------------------------------------------------
 

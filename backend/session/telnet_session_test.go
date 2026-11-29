@@ -1,11 +1,14 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package session
 
 import (
 	"bytes"
-"context"
+	"context"
 	"io"
 	"net"
-"sync"
+	"sync"
 	"testing"
 	"time"
 )
@@ -193,7 +196,6 @@ func TestSendNAWSExactBytes(t *testing.T) {
 		})
 	}
 }
-
 
 func newFilterTestSession(t *testing.T) *TelnetSession {
 	t.Helper()

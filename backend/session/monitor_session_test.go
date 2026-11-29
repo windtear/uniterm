@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package session
 
 import (
@@ -416,6 +419,7 @@ func TestValidUnitName(t *testing.T) {
 		}
 	}
 }
+
 // --- df output parsing ---
 
 func TestParseDfOutputWithTypeColumn(t *testing.T) {

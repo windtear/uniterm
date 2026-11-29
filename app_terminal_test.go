@@ -182,6 +182,7 @@ func TestAppendFileBase64RejectsSymlink(t *testing.T) {
 		t.Fatalf("symlink target changed to %q", got)
 	}
 }
+
 // Only the entry hop can resolve the exit alias. Only the exit hop can
 // resolve the destination alias. Direct or single-hop dialing cannot pass.
 func sessionChainTestHop(t *testing.T, name, expectedHost, forwardAddr string) int {

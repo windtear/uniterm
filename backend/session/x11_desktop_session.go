@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -222,7 +226,9 @@ func (s *X11DesktopSession) Disconnect() error {
 // remote X clients and the local X server, bypassing this session.
 // Resize is a no-op because the remote desktop's size is determined by
 // the X server, not by xterm.js dimensions.
-func (s *X11DesktopSession) Write(_ []byte) error { return fmt.Errorf("x11-desktop: not a terminal session") }
+func (s *X11DesktopSession) Write(_ []byte) error {
+	return fmt.Errorf("x11-desktop: not a terminal session")
+}
 func (s *X11DesktopSession) Resize(_, _ int) error { return nil }
 
 func (s *X11DesktopSession) IsConnected() bool { return s.Status() == StatusConnected }

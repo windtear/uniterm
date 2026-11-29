@@ -1,7 +1,10 @@
+//go:build windows
+// +build windows
+
 package session
 
 import (
-"reflect"
+	"reflect"
 	"strconv"
 	"testing"
 )
@@ -24,7 +27,6 @@ func TestExecFilterEncoding(t *testing.T) {
 		t.Fatalf("MSYS session reported %q, want numeric code page", enc)
 	}
 }
-
 
 // shellName must disambiguate the three common Windows bash.exe flavors by
 // install path: Git for Windows, Cygwin and MSYS2 all ship a binary with the
@@ -54,7 +56,6 @@ func TestShellNameDisambiguatesBashFlavors(t *testing.T) {
 		}
 	}
 }
-
 
 func TestBuildWSLStartArgs(t *testing.T) {
 	for _, tc := range []struct {

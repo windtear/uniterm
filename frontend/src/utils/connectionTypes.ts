@@ -10,6 +10,7 @@
 // new-connection form card. Pure UI tab kinds (workspace, settings, start)
 // are not connection types and stay local to their consumers.
 import type { Component } from 'vue'
+import { SSH_ONLY, isSSHOnlyConnectionType } from '../features/sshOnly'
 import {
   Activity, AppWindow, ArrowLeftRight, Box, Boxes, Cable, Cloud, Database, DatabaseSearch,
   DatabaseZap, FileBox, FileUp, Folder, FolderOpen, FolderUp, Folders, Globe, HardDrive, Laptop,
@@ -125,6 +126,12 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
   { type: 'start', label: 'Start', icon: SquarePlus, category: 'other', formHidden: true },
 ]
 
+
+export const FORM_VISIBLE_CONNECTION_TYPES: ConnectionTypeInfo[] = CONNECTION_TYPES.filter(info => {
+  if (!SSH_ONLY) return true
+  if (info.formHidden) return false
+  return isSSHOnlyConnectionType(info.type)
+})
 export const CATEGORY_ORDER: ConnectionCategory[] = ['terminal', 'filetransfer', 'remote', 'sql', 'nosql', 'container']
 
 // Category titles + icons, used by the new-connection form sidebar and the

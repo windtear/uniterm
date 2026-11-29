@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -47,7 +51,7 @@ type TelnetSession struct {
 	quit     chan struct{}
 	quitOnce sync.Once
 
-	enc            encoding.Encoding    // input(write) codec; nil = utf-8 passthrough
+	enc            encoding.Encoding     // input(write) codec; nil = utf-8 passthrough
 	encoder        transform.Transformer // cached encoder; nil = utf-8 passthrough
 	decoder        *encoding.Decoder     // persistent streaming decoder for output(read)
 	decodeLeftover []byte                // trailing partial multibyte bytes between reads
@@ -55,16 +59,16 @@ type TelnetSession struct {
 	encScratch     []byte                // reusable dst buffer for encodeInput
 
 	// Telnet option state (configured in Connect, consumed by Write)
-	localEcho   bool
+	localEcho bool
 	// serverEchoes is true once the server has told us it will echo (received
 	// IAC WILL ECHO). In that case the server is responsible for echoing, so we
 	// must NOT echo locally — otherwise each keystroke is shown twice (server +
 	// local), e.g. "exit" renders as "exexiexit".
-	serverEchoes bool
-	telnetSendMode    string // "character" | "line"
-	newlineMode string // "cr" | "crlf"
-	termType    string // terminal name replied to the server's TTYPE SEND
-	lineBuf           []byte
+	serverEchoes   bool
+	telnetSendMode string // "character" | "line"
+	newlineMode    string // "cr" | "crlf"
+	termType       string // terminal name replied to the server's TTYPE SEND
+	lineBuf        []byte
 
 	// IAC filter state spanning TCP read boundaries (issue #1415): TCP may
 	// split an IAC sequence anywhere, so an incomplete sequence is held in
@@ -316,7 +320,7 @@ func (s *TelnetSession) handleNegotiation(cmd byte, opt byte) {
 			}
 		case telnetOptEcho:
 			s.reply(telnetDO, opt) // Accept server echoing
-			s.serverEchoes = true // server owns echoing → do not echo locally
+			s.serverEchoes = true  // server owns echoing → do not echo locally
 		case telnetOptTerminalType:
 			s.reply(telnetDO, opt) // Accept server knows terminal type
 		default:

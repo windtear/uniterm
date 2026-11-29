@@ -1,4 +1,5 @@
 //go:build linux && server
+// +build linux && server
 
 package platform
 

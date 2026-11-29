@@ -1,7 +1,7 @@
 import type { ConnectionConfig } from '../types/session'
 import { useIdentityStore } from '../stores/identityStore'
 import {
-  CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, typeFilterKey,
+  CATEGORY_META, CATEGORY_ORDER, FORM_VISIBLE_CONNECTION_TYPES, connectionTypeFormLabel, typeFilterKey,
   defaultPortFor, isSqlDbType,
 } from './connectionTypes'
 
@@ -28,7 +28,7 @@ const HOSTLESS_QUICK_TYPES = new Set(['local', 'wsl', 'serial'])
 
 function buildQuickProtocols(): Record<string, { type: string; dbType?: string }> {
   const map: Record<string, { type: string; dbType?: string }> = {}
-  for (const info of CONNECTION_TYPES) {
+  for (const info of FORM_VISIBLE_CONNECTION_TYPES) {
     if (info.formHidden || info.category === 'container' || HOSTLESS_QUICK_TYPES.has(info.type)) continue
     if (info.dbType) map[info.dbType] = { type: info.type, dbType: info.dbType }
     else map[info.type] = { type: info.type }

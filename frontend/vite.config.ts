@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath } from 'node:url'
 
 const version = process.env.VITE_VERSION || 'dev'
+const sshOnly = process.env.VITE_SSH_ONLY === 'true'
 
 export default defineConfig({
   plugins: [vue()],
@@ -10,7 +11,8 @@ export default defineConfig({
     alias: { '@novnc-internals': fileURLToPath(new URL('./node_modules/@novnc/novnc/core', import.meta.url)) }
   },
   define: {
-    'import.meta.env.VITE_VERSION': JSON.stringify(version)
+    'import.meta.env.VITE_VERSION': JSON.stringify(version),
+    'import.meta.env.VITE_SSH_ONLY': JSON.stringify(sshOnly)
   },
   // esnext everywhere so the dev server's esbuild transform also accepts
   // top-level await (used by @novnc/novnc). `build.target` alone only affects

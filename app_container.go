@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package main
 
 import (
@@ -25,7 +28,7 @@ func (a *App) K8sListContexts(source string, sourceIsPath bool) ([]K8sContextInf
 	if err != nil {
 		return nil, err
 	}
-	return a.k8sManager.ListContexts(raw)
+	return a.optionalMgrs.k8sManager.ListContexts(raw)
 }
 
 // K8sConnect 建立到 kubeconfig 中指定 context 的连接，返回 connID。
@@ -58,12 +61,12 @@ func (a *App) K8sConnect(source string, sourceIsPath bool, contextName string,
 				return "", err
 			}
 			if mc.Proxy != nil {
-				return a.k8sManager.ConnectWith(raw, contextName, k8s.ConnectOptions{
+				return a.optionalMgrs.k8sManager.ConnectWith(raw, contextName, k8s.ConnectOptions{
 					DialOverride: session.ProxyDialFunc(mc.Proxy),
 				})
 			}
 		}
-		return a.k8sManager.Connect(a.ctx, raw, contextName)
+		return a.optionalMgrs.k8sManager.Connect(a.ctx, raw, contextName)
 	}
 
 	// ── SSH Tunnel for K8s (reuses the shared jump-host tunnel logic) ──
@@ -101,7 +104,7 @@ func (a *App) K8sConnect(source string, sourceIsPath bool, contextName string,
 		a.tunnelService.Stop(tunnelKey)
 	}
 
-	connID, err := a.k8sManager.ConnectWith(raw, contextName, k8s.ConnectOptions{
+	connID, err := a.optionalMgrs.k8sManager.ConnectWith(raw, contextName, k8s.ConnectOptions{
 		PresetID:     tunnelKey,
 		DialOverride: dialOverride,
 		OnClose:      onClose,
@@ -114,7 +117,7 @@ func (a *App) K8sConnect(source string, sourceIsPath bool, contextName string,
 }
 
 func (a *App) K8sDisconnect(connID string) {
-	a.k8sManager.Disconnect(connID)
+	a.optionalMgrs.k8sManager.Disconnect(connID)
 }
 
 // K8sResponse 是前端可见的 REST 响应。Body 为 JSON 原文字符串。
@@ -124,7 +127,7 @@ type K8sResponse struct {
 }
 
 func (a *App) K8sRequest(connID, method, path, body, contentType string) (K8sResponse, error) {
-	status, out, err := a.k8sManager.Request(a.ctx, connID, method, path, []byte(body), contentType)
+	status, out, err := a.optionalMgrs.k8sManager.Request(a.ctx, connID, method, path, []byte(body), contentType)
 	if err != nil {
 		return K8sResponse{}, err
 	}
@@ -132,27 +135,27 @@ func (a *App) K8sRequest(connID, method, path, body, contentType string) (K8sRes
 }
 
 func (a *App) K8sStartWatch(connID, path string) (string, error) {
-	return a.k8sManager.StartWatch(connID, path)
+	return a.optionalMgrs.k8sManager.StartWatch(connID, path)
 }
 
 func (a *App) K8sStopWatch(watchID string) {
-	a.k8sManager.StopWatch(watchID)
+	a.optionalMgrs.k8sManager.StopWatch(watchID)
 }
 
 func (a *App) K8sStartLogStream(connID, namespace, pod, container string, tailLines int, timestamps, previous bool) (string, error) {
-	return a.k8sManager.StartLogStream(connID, namespace, pod, container, tailLines, timestamps, previous)
+	return a.optionalMgrs.k8sManager.StartLogStream(connID, namespace, pod, container, tailLines, timestamps, previous)
 }
 
 func (a *App) K8sStopLogStream(streamID string) {
-	a.k8sManager.StopLogStream(streamID)
+	a.optionalMgrs.k8sManager.StopLogStream(streamID)
 }
 
 func (a *App) K8sExecSession(connID, namespace, pod, container string) (*session.SessionInfo, error) {
-	if a.k8sManager == nil {
+	if a.optionalMgrs.k8sManager == nil {
 		return nil, fmt.Errorf("k8s manager not initialized")
 	}
 	// initial size fallback; real size arrives via Resize after the frontend mounts xterm
-	wsConn, err := a.k8sManager.DialExec(connID, namespace, pod, container, 80, 24)
+	wsConn, err := a.optionalMgrs.k8sManager.DialExec(connID, namespace, pod, container, 80, 24)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +222,7 @@ func k8sContextServerAddr(kc *k8s.Kubeconfig, contextName string) (string, int, 
 // sshUser/sshPassword/tunnelUser/tunnelPassword 为前端统一凭据补全弹窗
 // （useCredentials）提交的临时账密：只填空缺，不覆盖已存储或身份库解析的值。
 func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, tunnelPassword string) error {
-	if a.containerManager == nil || a.connectionStore == nil {
+	if a.optionalMgrs.containerManager == nil || a.connectionStore == nil {
 		return fmt.Errorf("container manager not initialized")
 	}
 	data, err := a.connectionStore.Load()
@@ -248,7 +251,7 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 	rt := container.Runtime(cfg.ContainerRuntime)
 
 	if cfg.ContainerTransport == "local" {
-		return a.containerManager.ConnectLocal(connectionID, rt, "")
+		return a.optionalMgrs.containerManager.ConnectLocal(connectionID, rt, "")
 	}
 
 	var sshCfg *session.ConnectionConfig
@@ -307,7 +310,7 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 			return err
 		}
 	}
-	if err := a.containerManager.ConnectSSH(connectionID, rt, "", *sshCfg); err != nil {
+	if err := a.optionalMgrs.containerManager.ConnectSSH(connectionID, rt, "", *sshCfg); err != nil {
 		if hasTunnel && a.tunnelService != nil {
 			a.tunnelService.Stop(connectionID) // 与其它连接一致：连接失败时回收隧道
 		}
@@ -317,14 +320,14 @@ func (a *App) ContainerConnect(connectionID, sshUser, sshPassword, tunnelUser, t
 }
 
 func (a *App) ContainerDisconnect(connectionID string) {
-	a.containerManager.Disconnect(connectionID)
+	a.optionalMgrs.containerManager.Disconnect(connectionID)
 	if a.tunnelService != nil {
 		a.tunnelService.Stop(connectionID) // 无同名隧道时为 no-op
 	}
 }
 
 func (a *App) ContainerList(connectionID string) ([]container.Container, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +335,7 @@ func (a *App) ContainerList(connectionID string) ([]container.Container, error) 
 }
 
 func (a *App) ContainerInspect(connectionID, containerID string) (container.InspectResult, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return container.InspectResult{}, err
 	}
@@ -340,7 +343,7 @@ func (a *App) ContainerInspect(connectionID, containerID string) (container.Insp
 }
 
 func (a *App) ContainerAction(connectionID, containerID, action string) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -348,7 +351,7 @@ func (a *App) ContainerAction(connectionID, containerID, action string) error {
 }
 
 func (a *App) ContainerRename(connectionID, containerID, newName string) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -356,7 +359,7 @@ func (a *App) ContainerRename(connectionID, containerID, newName string) error {
 }
 
 func (a *App) ContainerStats(connectionID string) ([]container.Stats, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +367,7 @@ func (a *App) ContainerStats(connectionID string) ([]container.Stats, error) {
 }
 
 func (a *App) ContainerImages(connectionID string) ([]container.Image, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -372,7 +375,7 @@ func (a *App) ContainerImages(connectionID string) ([]container.Image, error) {
 }
 
 func (a *App) ContainerRemoveImage(connectionID, imageID string) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -380,7 +383,7 @@ func (a *App) ContainerRemoveImage(connectionID, imageID string) error {
 }
 
 func (a *App) ContainerCreate(connectionID string, opts container.CreateOptions) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -388,7 +391,7 @@ func (a *App) ContainerCreate(connectionID string, opts container.CreateOptions)
 }
 
 func (a *App) ContainerNamespaces(connectionID string) ([]string, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -396,23 +399,23 @@ func (a *App) ContainerNamespaces(connectionID string) ([]string, error) {
 }
 
 func (a *App) ContainerSetNamespace(connectionID, ns string) error {
-	return a.containerManager.SetNamespace(connectionID, ns)
+	return a.optionalMgrs.containerManager.SetNamespace(connectionID, ns)
 }
 
 func (a *App) ContainerStartLogs(connectionID, containerID string, tail int, timestamps bool) (string, error) {
-	return a.containerManager.StartLogStream(connectionID, containerID, tail, timestamps)
+	return a.optionalMgrs.containerManager.StartLogStream(connectionID, containerID, tail, timestamps)
 }
 
 func (a *App) ContainerStartPull(connectionID, image string, opts container.TransferOptions) (string, error) {
-	return a.containerManager.StartPullStream(connectionID, image, opts)
+	return a.optionalMgrs.containerManager.StartPullStream(connectionID, image, opts)
 }
 
 func (a *App) ContainerStartPush(connectionID, image string, opts container.TransferOptions) (string, error) {
-	return a.containerManager.StartPushStream(connectionID, image, opts)
+	return a.optionalMgrs.containerManager.StartPushStream(connectionID, image, opts)
 }
 
 func (a *App) ContainerTagImage(connectionID, image, repoTag string) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -420,7 +423,7 @@ func (a *App) ContainerTagImage(connectionID, image, repoTag string) error {
 }
 
 func (a *App) ContainerImagePrune(connectionID string) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -429,7 +432,7 @@ func (a *App) ContainerImagePrune(connectionID string) error {
 
 // ContainerImageInspect 返回镜像 inspect 原始 JSON（结构与容器 inspect 不同，不归一化）。
 func (a *App) ContainerImageInspect(connectionID, imageID string) (string, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return "", err
 	}
@@ -438,7 +441,7 @@ func (a *App) ContainerImageInspect(connectionID, imageID string) (string, error
 
 // ContainerImageHistory 返回镜像的分层信息（history 输出）。
 func (a *App) ContainerImageHistory(connectionID, imageID string) ([]container.ImageLayer, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +450,7 @@ func (a *App) ContainerImageHistory(connectionID, imageID string) ([]container.I
 
 // ContainerRuntimeInfo 返回概览页运行时信息；info/version 失败时字段为空，不阻断。
 func (a *App) ContainerRuntimeInfo(connectionID string) (container.RuntimeInfo, error) {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return container.RuntimeInfo{}, err
 	}
@@ -455,7 +458,7 @@ func (a *App) ContainerRuntimeInfo(connectionID string) (container.RuntimeInfo, 
 }
 
 func (a *App) ContainerRegistryLogin(connectionID string, opts container.LoginOptions) error {
-	p, err := a.containerManager.Provider(connectionID)
+	p, err := a.optionalMgrs.containerManager.Provider(connectionID)
 	if err != nil {
 		return err
 	}
@@ -463,15 +466,15 @@ func (a *App) ContainerRegistryLogin(connectionID string, opts container.LoginOp
 }
 
 func (a *App) ContainerStopStream(streamID string) {
-	a.containerManager.StopStream(streamID)
+	a.optionalMgrs.containerManager.StopStream(streamID)
 }
 
 func (a *App) ContainerExecSession(connectionID, containerID, shell string) (*session.SessionInfo, error) {
-	if a.containerManager == nil {
+	if a.optionalMgrs.containerManager == nil {
 		return nil, fmt.Errorf("container manager not initialized")
 	}
 	// initial size fallback; real size arrives via Resize after the frontend mounts xterm
-	pty, err := a.containerManager.Exec(connectionID, containerID, shell, 80, 24)
+	pty, err := a.optionalMgrs.containerManager.Exec(connectionID, containerID, shell, 80, 24)
 	if err != nil {
 		return nil, err
 	}
@@ -497,7 +500,7 @@ func (a *App) ContainerExecSession(connectionID, containerID, shell string) (*se
 // 分支）：通过 container.Manager 解析目标连接的 Provider，文件操作走 docker
 // exec / docker cp 通道。
 func (a *App) createContainerFileSession(config session.ConnectionConfig) (*session.SessionInfo, error) {
-	if a.containerManager == nil {
+	if a.optionalMgrs.containerManager == nil {
 		return nil, fmt.Errorf("container manager not initialized")
 	}
 	// Same transport rule as ContainerConnect. The frontend normally forwards
@@ -523,10 +526,10 @@ func (a *App) createContainerFileSession(config session.ConnectionConfig) (*sess
 	//（k8s 复用 config.ID 作为 k8s 连接 key，config.ContainerID 为 Pod 名）
 	id := uuid.New().String()
 	var sess session.Session
-	if p, err := a.containerManager.Provider(config.ID); err == nil {
+	if p, err := a.optionalMgrs.containerManager.Provider(config.ID); err == nil {
 		sess = session.NewContainerFileSession(id, container.NewFileBackend(p, config.ContainerID), config.ContainerID, config.Name)
 	} else if config.ContainerNamespace != "" {
-		backend := k8s.NewFileBackend(a.k8sManager, config.ID, config.ContainerNamespace, config.ContainerID, "")
+		backend := k8s.NewFileBackend(a.optionalMgrs.k8sManager, config.ID, config.ContainerNamespace, config.ContainerID, "")
 		sess = session.NewContainerFileSession(id, backend, config.ContainerID, config.Name)
 	} else {
 		return nil, fmt.Errorf("connection %q not found", config.ID)
@@ -560,21 +563,17 @@ func (a *App) createContainerFileSession(config session.ConnectionConfig) (*sess
 
 // ContainerPrepareImageOperation allocates a cancellable operation on a Docker connection.
 func (a *App) ContainerPrepareImageOperation(connectionID string) (string, error) {
-	return a.containerManager.PrepareImageOperation(connectionID)
+	return a.optionalMgrs.containerManager.PrepareImageOperation(connectionID)
 }
 
 func (a *App) ContainerCancelImageOperation(operationID string) {
-	a.containerManager.CancelImageOperation(operationID)
+	a.optionalMgrs.containerManager.CancelImageOperation(operationID)
 }
 
 func (a *App) ContainerLoadImage(operationID, archivePath string) (string, error) {
-	archivePath, err := a.confineLocalPath(archivePath)
-	if err != nil {
-		return "", err
-	}
-	return a.containerManager.LoadImageFile(operationID, archivePath)
+	return a.optionalMgrs.containerManager.LoadImageFile(operationID, archivePath)
 }
 
 func (a *App) ContainerCommitImage(operationID, containerID string, opts container.CommitOptions) (string, error) {
-	return a.containerManager.CommitImage(operationID, containerID, opts)
+	return a.optionalMgrs.containerManager.CommitImage(operationID, containerID, opts)
 }

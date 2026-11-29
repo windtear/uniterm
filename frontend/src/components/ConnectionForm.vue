@@ -908,7 +908,7 @@ import {
   readBrowserFileAsText,
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
-import { CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
+import { CATEGORY_META, CATEGORY_ORDER, FORM_VISIBLE_CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
 import { isMobilePlatform, supportsLocalTerminal } from '../utils/platform'
@@ -971,7 +971,7 @@ const categories = computed(() => CATEGORY_ORDER.map(key => ({
 const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
   const groups: Record<string, SubTypeInfo[]> = {}
   for (const cat of CATEGORY_ORDER) groups[cat] = []
-  for (const info of CONNECTION_TYPES) {
+  for (const info of FORM_VISIBLE_CONNECTION_TYPES) {
     if (info.formHidden) continue
     if (info.windowsOnly && !isWindows.value) continue
     if (info.type === 'local' && !supportsLocalTerminal()) continue

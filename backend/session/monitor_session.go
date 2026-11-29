@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -672,7 +676,6 @@ echo "net_tx=$net_tx"
 
 	s.state.hasPrev = true
 }
-
 
 // computePerCore turns the "---CORE---" subsection (one /proc/stat cpuN line
 // per core) into per-core usage percentages using delta-with-previous-sample.

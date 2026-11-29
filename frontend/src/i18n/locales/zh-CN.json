@@ -2681,5 +2681,8 @@
   "sidebar.tabNames": "标签名称",
   "sidebar.tabNamesNone": "全部隐藏",
   "sidebar.tabNamesActive": "当前标签显示",
-  "sidebar.tabNamesAll": "全部显示"
+  "sidebar.tabNamesAll": "全部显示",
+  "conn": {
+    "sshOnlyUnsupported": "SSH-only 构建：该连接类型不可用"
+  }
 }

@@ -154,13 +154,13 @@ func (s *SyncService) SetStores(stores []SyncableStore) {
 func (s *SyncService) newRemoteBackend(backend string, remote RemoteConfig, secret string, files []string) (SnapshotBackend, error) {
 	switch backend {
 	case "webdav", "":
-		return newWebDAVSessionBackend(remote, secret, files, func() sessionFS { return session.NewWebDAVSession("sync-webdav") })
+		return newOptionalWebDAVBackend(remote, secret, files)
 	case "sftp":
 		return newSFTPBackend(remote, secret, files, func() sessionFS { return session.NewSFTPSession("sync-sftp") })
 	case "s3":
-		return newS3Backend(remote, secret, files, func() sessionFS { return session.NewS3Session("sync-s3") })
+		return newOptionalS3Backend(remote, secret, files)
 	case "smb":
-		return newSMBBackend(remote, secret, files, func() sessionFS { return session.NewSMBSession("sync-smb") })
+		return newOptionalSMBBackend(remote, secret, files)
 	default:
 		return nil, fmt.Errorf("sync: unsupported backend %q", backend)
 	}

@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -67,7 +71,7 @@ func (s *WebDAVSession) Connect(config ConnectionConfig) error {
 	return nil
 }
 
-func (s *WebDAVSession) Write(data []byte) error  { return nil }
+func (s *WebDAVSession) Write(data []byte) error     { return nil }
 func (s *WebDAVSession) Resize(cols, rows int) error { return nil }
 
 func (s *WebDAVSession) Disconnect() error {
@@ -637,4 +641,3 @@ func (s *WebDAVSession) uploadFile(task *TransferTask, localPath, remotePath str
 	}
 	return <-errCh
 }
-

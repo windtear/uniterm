@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package session
 
 // ProbeConnection tests whether a connection config can actually connect /
@@ -23,7 +26,6 @@ import (
 	"github.com/FZambia/sentinel"
 	"github.com/gomodule/redigo/redis"
 	"github.com/jlaffaye/ftp"
-	"github.com/pkg/sftp"
 	"github.com/rhnvrm/simples3"
 	"github.com/studio-b12/gowebdav"
 
@@ -33,22 +35,21 @@ import (
 	"github.com/ys-ll/uniterm/backend/database"
 )
 
-// ProbeConnection dispatches a connectivity probe by config.Type.
-// Types owned by the App dispatcher (k8s / container) are not handled here.
-func ProbeConnection(config ConnectionConfig) (string, error) {
+// probeSFTP verifies SSH connectivity AND completes the SFTP subsystem
+// handshake, so a failed test reports hosts where the subsystem is disabled
+// (those hosts should use an SCP connection instead).
+
+// probeSCP verifies SSH connectivity AND that the exec channel (which the SCP
+// transfer engine drives) is usable — a plain shell command round-trip.
+
+func optionalProbeConnection(config ConnectionConfig) (string, error) {
 	switch config.Type {
-	case "ssh":
-		return probeSSH(config)
 	case "telnet":
 		return probeTelnet(config)
 	case "tcp":
 		return probeTCP(config)
 	case "ftp":
 		return probeFTP(config)
-	case "sftp":
-		return probeSFTP(config)
-	case "scp":
-		return probeSCP(config)
 	case "s3":
 		return probeS3(config)
 	case "webdav":
@@ -59,85 +60,22 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 		return probeRedis(config)
 	case "mongodb":
 		return probeMongo(config)
-	case "elasticsearch":
-		return probeElasticsearch(config)
-	case "opensearch":
-		// OpenSearch shares the Elasticsearch REST API surface.
-		return probeElasticsearch(config)
 	case "database":
-		// redis/mongodb/elasticsearch are stored as type "database" with a
-		// dbType discriminator (mirroring the SQL family). Route them to their
-		// dedicated probes; the rest go through the SQL provider registry.
 		switch config.DBType {
 		case "redis":
 			return probeRedis(config)
 		case "mongodb":
 			return probeMongo(config)
-		case "elasticsearch":
+		case "elasticsearch", "opensearch":
 			return probeElasticsearch(config)
+		default:
+			return probeDatabase(config)
 		}
-		return probeDatabase(config)
-	case "rdp":
-		return probeRDP(config)
-	case "vnc":
-		return probeVNC(config)
-	case "spice":
-		return probeSPICE(config)
-	case "x11-desktop":
-		// X11 desktop rides SSH + X11 forwarding: the SSH probe validates the
-		// port and credentials, then the remote desktop command and local X
-		// server checks complete the path the session will take.
-		return probeX11Desktop(config)
+	case "elasticsearch", "opensearch":
+		return probeElasticsearch(config)
 	default:
 		return "", fmt.Errorf("connection type %q does not support connection testing", config.Type)
 	}
-}
-
-func probeSSH(config ConnectionConfig) (string, error) {
-	// Non-interactive: keyboard-interactive challenges are rejected so a test
-	// can never block waiting for typed input in a modal dialog.
-	client, err := dialSSHProbe(config)
-	if err != nil {
-		return "", fmt.Errorf("ssh: %w", err)
-	}
-	defer client.Close()
-	return fmt.Sprintf("ssh: connected as %s@%s:%d", config.User, config.Host, config.Port), nil
-}
-
-// probeSFTP verifies SSH connectivity AND completes the SFTP subsystem
-// handshake, so a failed test reports hosts where the subsystem is disabled
-// (those hosts should use an SCP connection instead).
-func probeSFTP(config ConnectionConfig) (string, error) {
-	client, err := dialSSHProbe(config)
-	if err != nil {
-		return "", fmt.Errorf("sftp: %w", err)
-	}
-	defer client.Close()
-	sc, err := sftp.NewClient(client)
-	if err != nil {
-		return "", fmt.Errorf("sftp: %w", err)
-	}
-	_ = sc.Close()
-	return fmt.Sprintf("sftp: connected as %s@%s:%d", config.User, config.Host, config.Port), nil
-}
-
-// probeSCP verifies SSH connectivity AND that the exec channel (which the SCP
-// transfer engine drives) is usable — a plain shell command round-trip.
-func probeSCP(config ConnectionConfig) (string, error) {
-	client, err := dialSSHProbe(config)
-	if err != nil {
-		return "", fmt.Errorf("scp: %w", err)
-	}
-	defer client.Close()
-	sess, err := client.NewSession()
-	if err != nil {
-		return "", fmt.Errorf("scp: exec channel: %w", err)
-	}
-	defer sess.Close()
-	if _, err := sess.Output("pwd"); err != nil {
-		return "", fmt.Errorf("scp: exec channel: %w", err)
-	}
-	return fmt.Sprintf("scp: connected as %s@%s:%d", config.User, config.Host, config.Port), nil
 }
 
 func probeTelnet(config ConnectionConfig) (string, error) {
@@ -417,7 +355,7 @@ func probeDatabase(config ConnectionConfig) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	db, err := database.NewDBWithDial(config.DBType, dsn, dbProxyDial(config))
+	db, err := database.NewDBWithDial(config.DBType, dsn, database.DialContextFunc(dbProxyDial(config)))
 	if err != nil {
 		return "", err
 	}

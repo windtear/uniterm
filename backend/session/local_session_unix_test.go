@@ -1,4 +1,5 @@
-//go:build darwin || (linux && !android)
+//go:build (darwin || (linux && !android))
+// +build darwin linux,!android
 
 package session
 

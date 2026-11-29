@@ -1,3 +1,6 @@
+//go:build windows
+// +build windows
+
 package session
 
 // Typed cwd-hook injection for LocalSession, shared by the Windows (WSL +

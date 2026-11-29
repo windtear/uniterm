@@ -230,7 +230,6 @@ func TestWrapSSHAlgorithmErrorPassthrough(t *testing.T) {
 	}
 }
 
-
 func TestSavedPasswordChallenge(t *testing.T) {
 	cases := []struct {
 		name      string

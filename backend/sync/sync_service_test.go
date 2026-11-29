@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package sync
 
 // Tests for the sync service: the Sync() flow over a bare git remote, the

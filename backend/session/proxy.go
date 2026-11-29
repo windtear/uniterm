@@ -6,8 +6,6 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
-
-	"github.com/ys-ll/uniterm/backend/database"
 )
 
 // Proxy is a reusable outbound proxy (SOCKS5/HTTP) stored in proxies.json,
@@ -60,7 +58,9 @@ func ProxyDialFunc(upstream *SocksProxy) func(ctx context.Context, network, addr
 
 // proxyContextDialer wraps ProxyDialFunc's closure into the named-method
 // interface shape (ContextDialer) that mongo-driver's SetDialer requires.
-type proxyContextDialer struct{ fn func(ctx context.Context, network, addr string) (net.Conn, error) }
+type proxyContextDialer struct {
+	fn func(ctx context.Context, network, addr string) (net.Conn, error)
+}
 
 func dialerAdapter(upstream *SocksProxy) proxyContextDialer {
 	return proxyContextDialer{fn: ProxyDialFunc(upstream)}
@@ -70,13 +70,17 @@ func (d proxyContextDialer) DialContext(ctx context.Context, network, addr strin
 	return d.fn(ctx, network, addr)
 }
 
+// dbDialContextFunc matches the database package's context dialer hook without
+// importing that optional package from the retained session proxy code.
+type dbDialContextFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
 // dbProxyDial converts a connection's proxy reference into the database
 // package's dial hook. nil when no proxy is configured.
-func dbProxyDial(config ConnectionConfig) database.DialContextFunc {
+func dbProxyDial(config ConnectionConfig) dbDialContextFunc {
 	if config.Proxy == nil {
 		return nil
 	}
-	return database.DialContextFunc(ProxyDialFunc(config.Proxy))
+	return ProxyDialFunc(config.Proxy)
 }
 
 // ProxyHTTPTransportProxy returns an http.Transport Proxy hook routing all

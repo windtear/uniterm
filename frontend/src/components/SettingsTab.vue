@@ -1834,6 +1834,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onMounted, onUnmounted, onActivated } from 'vue'
+import { SSH_ONLY } from '../features/sshOnly'
 import { Settings, Monitor, MessageCircleMore, Info, RefreshCw, Pencil, Copy, Trash2, Globe, Keyboard, Plus, BookOpen, Wrench, SquareSlash, FolderOpen, Key, Network, ArrowRightLeft, ChevronLeft, ChevronRight, ChevronDown, Plug, Server, HardDrive } from '@lucide/vue'
 import { msg } from '../services/message'
 import { isWebServerMode, openExternalUrl, pickAndStageLocalFileInBrowser } from '../services/webSftpBridge'
@@ -3008,7 +3009,8 @@ const categories = computed(() => {
 // network & identities / AI / other); an entry without a group renders
 // without a header.
 const categoryGroups = computed(() => {
-  const cats = categories.value as { key: string; label: string; icon: any; group?: string }[]
+  const allCats = categories.value as { key: string; label: string; icon: any; group?: string }[]
+  const cats = SSH_ONLY ? allCats.filter(c => !['ai', 'skills', 'commands', 'mcp-client', 'mcp'].includes(c.key)) : allCats
   const defs = [
     { key: 'app', title: t('settings.groupApp') },
     { key: 'data', title: t('settings.groupData') },

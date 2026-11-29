@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package session
 
 import (
@@ -52,7 +55,7 @@ func (s *DatabaseSession) Connect(config ConnectionConfig) error {
 	}
 	log.Writef("[DatabaseSession.Connect] DSN built, opening database...")
 
-	db, err := database.NewDBWithDial(config.DBType, dsn, dbProxyDial(config))
+	db, err := database.NewDBWithDial(config.DBType, dsn, database.DialContextFunc(dbProxyDial(config)))
 	if err != nil {
 		log.Writef("[DatabaseSession.Connect] NewDB failed: %v", err)
 		s.setStatus(StatusError)

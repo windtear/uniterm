@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -141,7 +145,7 @@ func (s *S3Session) Connect(config ConnectionConfig) error {
 	return nil
 }
 
-func (s *S3Session) Write(data []byte) error  { return nil }
+func (s *S3Session) Write(data []byte) error     { return nil }
 func (s *S3Session) Resize(cols, rows int) error { return nil }
 
 func (s *S3Session) Disconnect() error {
@@ -479,9 +483,9 @@ func (s *S3Session) Rename(oldName, newName string) error {
 		prefix += "/"
 	}
 	input := simples3.ListInput{
-		Bucket:    s.bucket,
-		Prefix:    prefix,
-		MaxKeys:   1,
+		Bucket:  s.bucket,
+		Prefix:  prefix,
+		MaxKeys: 1,
 	}
 	resp, err := s.s3.List(input)
 	if err != nil {
@@ -572,9 +576,9 @@ func (s *S3Session) Copy(oldPath, newPath string) error {
 		prefix += "/"
 	}
 	input := simples3.ListInput{
-		Bucket:    s.bucket,
-		Prefix:    prefix,
-		MaxKeys:   1,
+		Bucket:  s.bucket,
+		Prefix:  prefix,
+		MaxKeys: 1,
 	}
 	resp, err := s.s3.List(input)
 	if err != nil {
@@ -1533,4 +1537,3 @@ func isS3Retryable(err error) bool {
 		strings.Contains(msg, "connection reset") ||
 		strings.Contains(msg, "EOF")
 }
-

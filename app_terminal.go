@@ -18,11 +18,8 @@ import (
 	"syscall"
 	"time"
 
-	"go.bug.st/serial"
-
 	"github.com/google/uuid"
 	"github.com/ys-ll/uniterm/backend/log"
-	"github.com/ys-ll/uniterm/backend/mcp"
 	"github.com/ys-ll/uniterm/backend/recorder"
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
@@ -103,58 +100,8 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	if ssh, ok := s.(*session.SSHSession); ok {
 		ssh.SetEncoding(config.Encoding)
 	}
-	if telnet, ok := s.(*session.TelnetSession); ok {
-		telnet.SetEncoding(config.Encoding)
-	}
-	if serial, ok := s.(*session.SerialSession); ok {
-		serial.SetEncoding(config.Encoding)
-	}
-	if mosh, ok := s.(*session.MoshSession); ok {
-		mosh.SetEncoding(config.Encoding)
-	}
-	if local, ok := s.(*session.LocalSession); ok {
-		local.SetEncoding(config.Encoding)
-	}
-
-	// Apply serial config; connection itself is handled by the async goroutine
-	// below (same pattern as SSH/Local). Calling serialSess.Connect here as
-	// well would open the port a second time in the goroutine and immediately
-	// fail with "Serial port busy" once the first handle is still live.
-	if serialSess, ok := s.(*session.SerialSession); ok {
-		var sb serial.StopBits
-		switch config.SerialStopBits {
-		case 1.5:
-			sb = serial.OnePointFiveStopBits
-		case 2:
-			sb = serial.TwoStopBits
-		default:
-			sb = serial.OneStopBit
-		}
-
-		parityMap := map[string]serial.Parity{
-			"none":  serial.NoParity,
-			"odd":   serial.OddParity,
-			"even":  serial.EvenParity,
-			"mark":  serial.MarkParity,
-			"space": serial.SpaceParity,
-		}
-		par, ok := parityMap[strings.ToLower(config.SerialParity)]
-		if !ok {
-			par = serial.NoParity
-		}
-
-		dataBits := config.SerialDataBits
-		if dataBits == 0 {
-			dataBits = 8
-		}
-
-		serialSess.SetSerialConfig(session.SerialConfig{
-			PortName: config.SerialPort,
-			BaudRate: config.SerialBaudRate,
-			DataBits: dataBits,
-			StopBits: sb,
-			Parity:   par,
-		})
+	if setter, ok := s.(interface{ SetEncoding(string) }); ok {
+		setter.SetEncoding(config.Encoding)
 	}
 
 	// SFTP/SCP concurrency limit
@@ -186,22 +133,8 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 			"id":     s.ID(),
 			"status": status,
 		}
-		if status == session.StatusError {
-			if rdp, ok := s.(*session.RDPSession); ok {
-				payload["errorMessage"] = rdp.LastError()
-			}
-		}
 		if status == session.StatusConnected {
 			// Attach proxyAddr for VNC and SPICE sessions
-			if vnc, ok := s.(*session.VNCSession); ok {
-				payload["proxyAddr"] = vnc.ProxyAddr()
-			}
-			if ir, ok := s.(*session.RDPSession); ok {
-				payload["proxyAddr"] = ir.ProxyAddr()
-			}
-			if spice, ok := s.(*session.SPICESession); ok {
-				payload["proxyAddr"] = spice.ProxyAddr()
-			}
 			// Attach remoteOS for SSH sessions so the AI agent can distinguish
 			// Windows OpenSSH (cmd/PowerShell) from Unix-like shells. Empty for
 			// non-Windows or undetermined servers.
@@ -277,15 +210,6 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 	// client without racing the session:status event (whose 'connected'
 	// emission happens inside s.Connect, before the frontend sets the
 	// session id / stores the proxy addr — see SESSION regression).
-	if vnc, ok := s.(*session.VNCSession); ok {
-		info.ProxyAddr = vnc.ProxyAddr()
-	}
-	if ir, ok := s.(*session.RDPSession); ok {
-		info.ProxyAddr = ir.ProxyAddr()
-	}
-	if spice, ok := s.(*session.SPICESession); ok {
-		info.ProxyAddr = spice.ProxyAddr()
-	}
 	return info, nil
 }
 
@@ -373,8 +297,6 @@ func (a *App) setupJumpHostTunnel(sessionID string, sessionType string, config *
 		} else if targetPort < 100 {
 			targetPort += 5900
 		}
-	} else if sessionType == "rdp" && targetPort <= 0 {
-		targetPort = session.DefaultRDPPort
 	}
 	tunnelStart := time.Now()
 	localPort, err := a.tunnelService.StartChain(sessionID, chain, config.Host, targetPort, config.Proxy)
@@ -585,7 +507,6 @@ func (a *App) SessionWrite(sessionID string, data string) error {
 	// output stays pollable by id) and free the lock before the user's bytes
 	// reach the terminal; no extra interrupt is sent — the user's own Ctrl+C
 	// is one.
-	a.jobRegistry().UserInput(sessionID)
 	return s.Write([]byte(data))
 }
 
@@ -648,33 +569,10 @@ func (a *App) SessionResize(sessionID string, cols, rows int) error {
 	if !ok {
 		return fmt.Errorf("session not found: %s", sessionID)
 	}
-	// The capture emulator (MCP uniterm_capture / AI collect fallback) is
-	// sized from the PTY at attach time; a resized PTY reflows the stream, so
-	// the stale grid would mis-render every later frame. Recreate it instead
-	// of just dropping it: snapshot its cursor row first (normally the shell
-	// prompt the PTY stream never resends — foreground jobs seed from it),
-	// attach the fresh emulator BEFORE the resize so ConPTY's post-resize
-	// full repaint lands in it, and keep the snapshot as a fallback for
-	// remotes that don't repaint on resize (SSH reflows far-side only).
-	var carried mcp.ScreenSeed
-	a.captureMu.Lock()
-	if old, ok := a.captures[sessionID]; ok {
-		old.mu.Lock()
-		carried = old.screen.PromptSeed()
-		if carried.Line == "" {
-			carried = old.carriedSeed
-		}
-		old.mu.Unlock()
-	}
-	a.captureMu.Unlock()
-	a.removeCapture(sessionID)
-	cap := a.sessionCaptureFor(s)
 	if err := s.Resize(cols, rows); err != nil {
 		return err
 	}
-	cap.mu.Lock()
-	cap.carriedSeed = carried
-	cap.mu.Unlock()
+	a.removeCapture(sessionID)
 	return nil
 }
 
@@ -864,157 +762,6 @@ func (a *App) AppendFileBase64(path string, base64Data string, offset int64) err
 	return nil
 }
 
-// MonitorSession methods
-
-func (a *App) getMonitorSession(sessionID string) (*session.MonitorSession, error) {
-	if a.sessionManager == nil {
-		return nil, fmt.Errorf("session manager not initialized")
-	}
-	s, ok := a.sessionManager.Get(sessionID)
-	if !ok {
-		return nil, fmt.Errorf("session not found: %s", sessionID)
-	}
-	ms, ok := s.(*session.MonitorSession)
-	if !ok {
-		return nil, fmt.Errorf("session is not a monitor session: %s", sessionID)
-	}
-	return ms, nil
-}
-
-func (a *App) SetMonitorActiveTab(sessionID string, tab string) error {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return err
-	}
-	ms.SetActiveTab(tab)
-	return nil
-}
-
-func (a *App) SetMonitorPaused(sessionID string, paused bool) error {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return err
-	}
-	ms.SetPaused(paused)
-	return nil
-}
-
-// SetMonitorSections toggles which monitor sections the poll loop collects
-// (cpu/allCpu/memory/disk/network). Disabled sections' remote commands are
-// not sent, reducing load on the monitored node.
-func (a *App) SetMonitorSections(sessionID string, sections map[string]bool) error {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return err
-	}
-	ms.SetMonitorSections(sections)
-	return nil
-}
-
-func (a *App) GetProcessDetail(sessionID string, pid int) (map[string]interface{}, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetProcessDetail(pid)
-}
-
-func (a *App) KillProcess(sessionID string, pid int, signal string) error {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return err
-	}
-	return ms.KillProcess(pid, signal)
-}
-
-func (a *App) GetPorts(sessionID string) ([]session.PortInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetPorts()
-}
-
-func (a *App) GetDisks(sessionID string) ([]session.DiskInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetDisks()
-}
-
-func (a *App) GetNetworkCards(sessionID string) ([]session.NetCardInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetNetworkCards()
-}
-
-func (a *App) GetServices(sessionID string) ([]session.ServiceInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetServices()
-}
-
-func (a *App) GetServiceDetail(sessionID string, name string) (map[string]string, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetServiceDetail(name)
-}
-
-func (a *App) GetServiceLogs(sessionID string, name string, lines int) (string, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return "", err
-	}
-	return ms.GetServiceLogs(name, lines)
-}
-
-func (a *App) ServiceAction(sessionID string, name string, action string) error {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return err
-	}
-	return ms.ServiceAction(name, action)
-}
-
-func (a *App) GetDevices(sessionID string) ([]session.DeviceInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetDevices()
-}
-
-func (a *App) GetHardwareFru(sessionID string) (*session.FruInfo, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetHardwareFru()
-}
-
-func (a *App) GetHardwareLan(sessionID string) ([]session.LanField, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetHardwareLan()
-}
-
-func (a *App) GetHardwareSensors(sessionID string) (*session.HardwareSensors, error) {
-	ms, err := a.getMonitorSession(sessionID)
-	if err != nil {
-		return nil, err
-	}
-	return ms.GetHardwareSensors()
-}
-
 func (a *App) SaveTerminalHistory(entries []store.HistoryEntry) error {
 	if a.terminalHistoryStore == nil {
 		return fmt.Errorf("terminal history store not initialized")
@@ -1083,11 +830,6 @@ func (a *App) GetDefaultShell() string {
 		}
 		return "sh"
 	}
-}
-
-// ListSerialPorts returns available serial port names.
-func (a *App) ListSerialPorts() ([]string, error) {
-	return session.ListSerialPorts()
 }
 
 // SessionLogInfo describes the current session-log state for a panel.
@@ -1502,6 +1244,7 @@ func isTransientFileLockError(err error) bool {
 	}
 	return false
 }
+
 // app_recorder.go exposes the terminal recorder (asciinema cast v2) as Wails
 // bindings. The frontend terminalRecorder.ts service calls these to start
 // recording a session, stream session:data into the cast file, and later

@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 // LocalFileSession backs the "local file" connection type: a dual-pane local

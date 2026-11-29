@@ -17,8 +17,8 @@ import (
 	"github.com/ys-ll/uniterm/backend/session"
 	"github.com/ys-ll/uniterm/backend/store"
 	unitsync "github.com/ys-ll/uniterm/backend/sync"
-	"sync"
 	"golang.org/x/crypto/ssh"
+	"sync"
 	"testing"
 	"time"
 )
@@ -772,6 +772,7 @@ func TestFirstArg(t *testing.T) {
 		t.Errorf("firstArg = %q, want a", got)
 	}
 }
+
 // TestWithExitCredOverride locks the override semantics: inline user/password
 // fill only the exit connection's EMPTY fields, never overwrite saved values,
 // and are not applied to non-exit hops. Empty inline credentials return the
@@ -1089,6 +1090,7 @@ func waitTunnelTestSignal(t *testing.T, signal <-chan struct{}) {
 		t.Fatal("timed out waiting for tunnel operation")
 	}
 }
+
 type stubPasswordStore struct{}
 
 func (stubPasswordStore) Encrypt(s string) (string, error) { return s, nil }

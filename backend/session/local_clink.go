@@ -1,3 +1,6 @@
+//go:build windows
+// +build windows
+
 package session
 
 import (
@@ -12,18 +15,6 @@ import (
 // the prefix carries the launch mode, the rest is the clink executable path.
 // Combine with admin:// (admin://clink://...) for an elevated variant.
 const ClinkShellPathPrefix = "clink://"
-
-// clinkProfileDirOverride is the directory handed to clink via
-// `inject --profile`. Set by the app at startup (and on data-dir changes)
-// to <dataDir>/clink; empty falls back to the OS config dir.
-var clinkProfileDirOverride string
-
-// SetClinkProfileDir points clink sessions at dir. Called from app startup
-// with the resolved data directory so the profile lives next to the other
-// uniTerm state.
-func SetClinkProfileDir(dir string) {
-	clinkProfileDirOverride = dir
-}
 
 // ParseClinkShellPath splits a clink:// ShellPath into the clink executable
 // path. ok is false when path does not carry the clink:// prefix.

@@ -1,4 +1,5 @@
 //go:build linux && !android && !server
+// +build linux && !android && !server
 
 package platform
 

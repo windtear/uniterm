@@ -1,3 +1,7 @@
+//go:build !ssh_only
+// +build !ssh_only
+
+//
 package session
 
 import (
@@ -211,7 +215,7 @@ func (s *ElasticsearchSession) IsConnected() bool {
 	return s.status == StatusConnected && s.httpClient != nil && !s.closed
 }
 
-func (s *ElasticsearchSession) Write(data []byte) error  { return nil }
+func (s *ElasticsearchSession) Write(data []byte) error     { return nil }
 func (s *ElasticsearchSession) Resize(cols, rows int) error { return nil }
 
 func (s *ElasticsearchSession) client() (*http.Client, string, string, error) {

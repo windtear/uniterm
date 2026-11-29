@@ -175,7 +175,7 @@
              hide local services: the servers bind inside the container and
              share its filesystem, so "local" files/fports are not the browser
              user's machine. -->
-        <MenuSubmenu :label="t('menu.networkToolbox')">
+        <MenuSubmenu v-if="!SSH_ONLY" :label="t('menu.networkToolbox')">
           <MenuItem @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('localServices')" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('packetCapture')" @click="openPacketcap">{{ t('packetcap.title') }}</MenuItem>
@@ -245,6 +245,7 @@ import { useI18n } from '../i18n'
 import { useTabStore } from '../stores/tabStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useSessionStore } from '../stores/sessionStore'
+import { SSH_ONLY } from '../features/sshOnly'
 import { useSettingsStore } from '../stores/settingsStore'
 import { formatKeyBinding } from '../composables/useKeyboardShortcuts'
 import { isWebServerMode } from '../services/webSftpBridge'

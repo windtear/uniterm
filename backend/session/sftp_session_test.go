@@ -1,9 +1,9 @@
 package session
 
 import (
-"bytes"
-"encoding/binary"
-"errors"
+	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,7 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
-"sync"
+	"sync"
 	"testing"
 	"time"
 
@@ -184,6 +184,7 @@ func TestDirDownloadContinuesAfterPerFileFailure(t *testing.T) {
 		t.Fatal("failed task was deleted from transfers map")
 	}
 }
+
 // waitTaskRemoved polls until the task id is gone from s.transfers (deletion
 // happens right after the complete event, so a short deadline-bounded wait is
 // deterministic).
@@ -344,7 +345,6 @@ func TestRetryTransferSkipsCompletedFiles(t *testing.T) {
 		t.Fatal("dismissed task still present")
 	}
 }
-
 
 // newDelayedSFTPSession is newTestSFTPSession with a transparent proxy between
 // the SFTP client and server that delays every protocol frame by `delay` in
@@ -509,7 +509,6 @@ func TestDownloadTransferPipelinesRequests(t *testing.T) {
 	}
 }
 
-
 // TestPauseResumeEvents checks the dedicated paused/resumed event payloads.
 func TestPauseResumeEvents(t *testing.T) {
 	var events []string
@@ -621,7 +620,6 @@ func TestPauseResumeTransferLifecycle(t *testing.T) {
 		})
 	}
 }
-
 
 func TestTransferTaskFileState(t *testing.T) {
 	task := &TransferTask{ID: "dl-1", Type: "download"}

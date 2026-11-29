@@ -223,7 +223,7 @@
       <FileSidebar v-if="uiLayout.isViewActive('files')" />
     </DockHost>
 
-    <DockHost :location="uiLayout.effectiveLocation('monitor')">
+    <DockHost v-if="!SSH_ONLY" :location="uiLayout.effectiveLocation('monitor')">
       <MonitorOverviewSidebar v-if="uiLayout.isViewActive('monitor')" />
     </DockHost>
 
@@ -448,6 +448,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
 import DockHost from './DockHost.vue'
+import { SSH_ONLY } from '../features/sshOnly'
 import type { ConnectionConfig, ConnectionGroup } from '../types/session'
 import { parseQuickConnect, formatConnSubtitle, matchTypeFilter } from '../utils/quickConnect'
 import ConnectionContextMenu from './ConnectionContextMenu.vue'

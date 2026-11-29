@@ -14,11 +14,11 @@ import (
 "path/filepath"
 "strconv"
 	"strings"
-"sync/atomic"
+	"sync/atomic"
 	"testing"
 	"time"
 
-"github.com/pkg/sftp"
+	"github.com/pkg/sftp"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -273,7 +273,6 @@ func TestSSHChannelCloneWithoutSourceClient(t *testing.T) {
 	}
 }
 
-
 // A rejected keyboard-interactive answer must print "Permission denied, please
 // try again." before the next prompt (matching the OpenSSH client), so the
 // user knows the previous answer failed instead of staring at a silent
@@ -334,7 +333,6 @@ func TestKeyboardInteractiveChallengeDenialFeedback(t *testing.T) {
 		t.Fatalf("multi-prompt challenge must print the denial once, got %q", out)
 	}
 }
-
 
 // probeConnActivity records the channel requests seen on one TCP connection.
 type probeConnActivity struct {
@@ -494,7 +492,6 @@ func TestSSHConnectNeverExecutesCwdProbe(t *testing.T) {
 		})
 	}
 }
-
 
 // Require an interactive password and OTP. A companion cannot authenticate
 // again from the source config, which deliberately contains no credentials.
@@ -675,7 +672,6 @@ func assertFileTestSSHAlive(t *testing.T, source *SSHSession) {
 		t.Fatalf("terminal exec: %v", err)
 	}
 }
-
 
 func TestZmodemModeTimesOut(t *testing.T) {
 	oldTimeout := zmodemModeTimeout
