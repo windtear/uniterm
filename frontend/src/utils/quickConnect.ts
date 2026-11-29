@@ -183,10 +183,10 @@ export function getTypeFilterCatalog(t: (key: string) => string, isWin = false) 
   return CATEGORY_ORDER.map(key => ({
     key,
     label: t(CATEGORY_META[key].labelKey),
-    items: CONNECTION_TYPES
+    items: FORM_VISIBLE_CONNECTION_TYPES
       .filter(info => info.category === key && !info.formHidden && (info.windowsOnly ? isWin : true))
       .map(info => ({ key: typeFilterKey(info), label: connectionTypeFormLabel(info, t) })),
-  }))
+  })).filter(group => group.items.length > 0)
 }
 
 // Ordered, labelled category keys for the two-level filter menu.

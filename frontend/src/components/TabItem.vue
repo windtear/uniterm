@@ -132,10 +132,10 @@
         <MenuDivider />
         <MenuItem @click="triggerExport">{{ t('terminal.export') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="toggleTabRecording">
+        <MenuItem v-if="!SSH_ONLY" @click="toggleTabRecording">
           {{ isTabRecording() ? t('record.stop') : t('record.start') }}
         </MenuItem>
-        <MenuItem @click="openRecordListEvent">{{ t('record.openList') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="openRecordListEvent">{{ t('record.openList') }}</MenuItem>
       </MenuSubmenu>
 
       <!-- ③ 连接功能（ssh / rdp） -->
@@ -168,6 +168,7 @@ import { useSettingsStore } from '../stores/settingsStore'
 import { useCompanionStore } from '../stores/companionStore'
 import { formatKeyBinding, tabDigitShortcutPrefix, formatDigitShortcut } from '../composables/useKeyboardShortcuts'
 import type { ShortcutAction } from '../types/settings'
+import { SSH_ONLY } from '../features/sshOnly'
 import { useK8sStore } from '../stores/k8sStore'
 import { useContainerStore } from '../stores/containerStore'
 import { useI18n } from '../i18n'
@@ -209,14 +210,14 @@ const emit = defineEmits<{
 const tabStore = useTabStore()
 const panelStore = usePanelStore()
 const sessionStore = useSessionStore()
-const k8sStore = useK8sStore()
+const k8sStore = SSH_ONLY ? null : useK8sStore()
 
 // OSC 9;4 progress (state 0 = "no progress", rendered as nothing).
 const activeProgress = computed(() => {
   const p = props.progress
   return p && p.state !== 0 ? p : null
 })
-const containerStore = useContainerStore()
+const containerStore = SSH_ONLY ? null : useContainerStore()
 const settingsStore = useSettingsStore()
 const companionStore = useCompanionStore()
 const { duplicateSession, duplicateChannel } = useDuplicateSession()
@@ -345,12 +346,12 @@ const isDisconnected = computed(() => {
   if ((props.tab.type as string) === 'tools') return false
   // k8s main tab has no session; its connect status comes from the k8s store
   // (grey while connecting / on error).
-  if (props.tab.type === 'k8s') {
+  if (!SSH_ONLY && props.tab.type === 'k8s' && k8sStore) {
     const s = k8sStore.getConnStatus((props.tab as any).connectionId)
     return s === 'connecting' || s === 'error'
   }
   // container tab likewise has no panel session; its status lives in containerStore
-  if (props.tab.type === 'container') {
+  if (!SSH_ONLY && props.tab.type === 'container' && containerStore) {
     const s = containerStore.sessions[(props.tab as any).id]
     return !s || s.loading || !!s.error
   }
@@ -380,6 +381,7 @@ const supportsOutputLog = computed(() => {
 // terminals, file transfer, database (incl. mongodb/redis variants), and k8s.
 const canDuplicate = computed(() => {
   const type = props.tab.type
+  if (SSH_ONLY) return type === 'terminal' || type === 'sftp'
   return type === 'terminal' || type === 'sftp' || type === 'database' || type === 'mongodb' || type === 'redis' || type === 'elasticsearch' || type === 'opensearch' || type === 'k8s'
 })
 
@@ -392,7 +394,9 @@ const canDuplicateChannel = computed(() => {
 })
 
 // Reconnectable panels — terminal types that Panel.vue can re-initiate.
-const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh', 'local', 'tcp', 'container-exec']
+const TTY_RECONNECT_TYPES: readonly string[] = SSH_ONLY
+  ? ['ssh', 'local', 'wsl']
+  : ['ssh', 'telnet', 'serial', 'mosh', 'local', 'tcp', 'container-exec']
 
 // Whether the tab has a right-click 「重连」(Reconnect). Terminal panels are
 // re-initiated by Panel.vue via the 'panel:reconnect' event; desktop-protocol
@@ -400,10 +404,13 @@ const TTY_RECONNECT_TYPES: readonly string[] = ['ssh', 'telnet', 'serial', 'mosh
 const canReconnect = computed(() => {
   const type = props.tab.type
   if (type === 'rdp' || type === 'vnc' || type === 'spice' || type === 'x11-desktop') return true
-  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'opensearch' || type === 'sftp' || type === 'monitor') {
+  if (!SSH_ONLY && type === 'monitor') {
     return 'panelId' in props.tab && !!panelStore.getPanel(props.tab.panelId)
   }
-  if (type === 'k8s' || type === 'container') {
+  if (type === 'database' || type === 'redis' || type === 'mongodb' || type === 'elasticsearch' || type === 'opensearch' || type === 'sftp') {
+    return 'panelId' in props.tab && !!panelStore.getPanel(props.tab.panelId)
+  }
+  if (!SSH_ONLY && (type === 'k8s' || type === 'container')) {
     return 'panelId' in props.tab
   }
   if (type === 'terminal' && 'panelId' in props.tab) {

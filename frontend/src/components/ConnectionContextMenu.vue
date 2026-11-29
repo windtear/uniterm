@@ -1,7 +1,7 @@
 <template>
   <Menu ref="menuRef" v-model:visible="visible">
     <MenuItem v-if="connectMenuLabelKey" @click="onConnectClick($event)">{{ t(connectMenuLabelKey) }}</MenuItem>
-    <MenuSubmenu v-if="isWorkspaceHostType(config?.type)" :label="t('sidebar.connectToWorkspace')">
+    <MenuSubmenu v-if="isWorkspaceHostType(config?.type) && (!SSH_ONLY || isSSHOnlyConnectionType(config?.type))" :label="t('sidebar.connectToWorkspace')">
       <MenuItem iconic :icon="Plus" @click="onCreateWorkspace">{{ t('workspace.newWorkspace') }}</MenuItem>
       <MenuItem v-for="w in workspaceTabs" :key="w.id" @click="onConnectToWorkspace(w.id)">{{ w.name }}</MenuItem>
     </MenuSubmenu>
@@ -9,9 +9,9 @@
          Hidden when the connection disables file transfer ('none'). -->
     <MenuItem v-if="config?.type === 'ssh' && connectFileMenuKey(config)" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
     <MenuItem v-if="config?.type === 'wsl'" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
-    <MenuItem v-if="config?.type === 'ssh'" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
+    <MenuItem v-if="config?.type === 'ssh' && !SSH_ONLY" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
     <!-- Launch the OS-native mstsc client instead of the built-in RDP one (#1520). -->
-    <MenuItem v-if="config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
+    <MenuItem v-if="!SSH_ONLY && config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>
     <MenuItem v-if="config && canLocate" @click="locateSession">{{ t('sidebar.locateSession') }}</MenuItem>
     <MenuItem v-if="canBatchExecute" @click="onBatchExecute">{{ t('sidebar.batchExecute') }}</MenuItem>
     <MenuItem v-if="canViewTotpCode" @click="onViewTotpCode">{{ t('conn.totpViewCode') }}</MenuItem>
@@ -52,9 +52,10 @@ import MenuSubmenu from './MenuSubmenu.vue'
 import BatchExecuteDialog from './BatchExecuteDialog.vue'
 import TotpCodeDialog from './TotpCodeDialog.vue'
 import type { ConnectionConfig } from '../types/session'
-import { CONNECTION_TYPES } from '../utils/connectionTypes'
+import { CONNECTION_TYPE_REGISTRY } from '../utils/connectionTypes'
 import { connectFileMenuKey } from '../utils/fileTransferUtils'
 import { useI18n } from '../i18n'
+import { SSH_ONLY, isSSHOnlyConnectionType } from '../features/sshOnly'
 import { useFavoriteStore } from '../stores/favoriteStore'
 import { usePanelStore } from '../stores/panelStore'
 import { useTabStore } from '../stores/tabStore'
@@ -116,7 +117,7 @@ const connectMenuLabelKey = computed(() => {
   // X11 desktop binds a local X server on the worker — not connectable from
   // a browser deployment.
   if (webServerMode.value && type === 'x11-desktop') return undefined
-  return CONNECTION_TYPES.find(i => i.type === type && i.connectMenuKey)?.connectMenuKey ?? undefined
+  return CONNECTION_TYPE_REGISTRY.find(i => i.type === type && i.connectMenuKey)?.connectMenuKey ?? undefined
 })
 
 // Whether「定位会话」has a target: a panel holding the connection, or — for a

@@ -117,10 +117,10 @@
               <MenuDivider />
               <MenuItem @click="triggerExport(); moreMenuVisible = false">{{ t('terminal.export') }}</MenuItem>
               <MenuDivider />
-              <MenuItem @click="togglePanelRecording(); moreMenuVisible = false">
+              <MenuItem v-if="!SSH_ONLY" @click="togglePanelRecording(); moreMenuVisible = false">
                 {{ isPanelRecording() ? t('record.stop') : t('record.start') }}
               </MenuItem>
-              <MenuItem @click="openRecordListEvent(); moreMenuVisible = false">{{ t('record.openList') }}</MenuItem>
+              <MenuItem v-if="!SSH_ONLY" @click="openRecordListEvent(); moreMenuVisible = false">{{ t('record.openList') }}</MenuItem>
             </MenuSubmenu>
 
             <!-- ③ 连接功能（ssh） -->
@@ -161,6 +161,7 @@ import Menu from './Menu.vue'
 import MenuItem from './MenuItem.vue'
 import MenuDivider from './MenuDivider.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
+import { SSH_ONLY } from '../features/sshOnly'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { getManagedTerminal } from '../services/terminalManager'
 import { useTabStore } from '../stores/tabStore'
@@ -562,7 +563,7 @@ async function retryConnection() {
   // Exec panels (k8s-exec / container-exec): rebuild the exec stream via the
   // dedicated wails method — CreateSession has no such type. The original
   // params live on the config from open time.
-  if (props.panel.type === 'container-exec') {
+  if (!SSH_ONLY && props.panel.type === 'container-exec') {
     const c = props.panel.config
     const now = new Date()
     const pad = (n: number) => String(n).padStart(2, '0')

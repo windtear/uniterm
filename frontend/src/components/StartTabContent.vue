@@ -366,6 +366,7 @@ import { useFavoriteStore } from '../stores/favoriteStore'
 import { useTabStore } from '../stores/tabStore'
 import { useSettingsStore } from '../stores/settingsStore'
 import { useI18n } from '../i18n'
+import { SSH_ONLY } from '../features/sshOnly'
 import { supportsLocalTerminal } from '../utils/platform'
 import { GetRecentConnections } from '../../bindings/github.com/ys-ll/uniterm/app'
 import { formatConnSubtitle, formatTypeFilterLabel, matchTypeFilter } from '../utils/quickConnect'
@@ -1145,7 +1146,7 @@ const ctxTargets = computed<ConnectionConfig[]>(() => {
 function onCtxConnect(targets: ConnectionConfig[], kind: 'file' | 'wsl-file' | 'monitor' | undefined, event?: MouseEvent) {
   for (const c of targets) {
     if (kind === 'file') window.dispatchEvent(new CustomEvent('app:connect-sftp', { detail: c }))
-    else if (kind === 'monitor') window.dispatchEvent(new CustomEvent('app:connect-monitor', { detail: c }))
+    else if (kind === 'monitor' && !SSH_ONLY) window.dispatchEvent(new CustomEvent('app:connect-monitor', { detail: c }))
     else if (kind === 'wsl-file') window.dispatchEvent(new CustomEvent('app:connect-wsl-file', { detail: c }))
     else emit('connect', c, event ? !!(event.ctrlKey || event.metaKey) : false)
   }

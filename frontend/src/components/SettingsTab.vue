@@ -1057,7 +1057,7 @@
           <div class="about-appname">uniTerm</div>
           <p class="about-desc">{{ t('settings.aboutDesc') }}</p>
           <div class="about-version">
-            {{ t('settings.version') }}: {{ updateCheck.updateInfo?.current || '...' }}
+            {{ t('settings.version') }}: {{ updateCheck?.updateInfo?.current || '...' }}
           </div>
           <div class="about-links">
             <a href="#" class="about-link" @click.prevent="openExternalUrl('https://uniterm.net')">
@@ -1080,7 +1080,7 @@
           <!-- In-app update download is desktop-only; mobile updates via APK and
                server (Docker) deployments update by pulling a new image, so the
                update UI stays hidden there (the backend refuses the calls). -->
-          <div v-if="!isMobile && !webServerMode" class="about-update-actions">
+          <div v-if="!SSH_ONLY && !isMobile && !webServerMode" class="about-update-actions">
             <el-button
 
               :loading="updateCheck.checking"
@@ -1089,14 +1089,14 @@
               {{ updateCheck.checking ? t('settings.checking') : t('settings.checkUpdate') }}
             </el-button>
           </div>
-          <div v-if="!isMobile && !webServerMode" class="about-auto-check">
+          <div v-if="!SSH_ONLY && !isMobile && !webServerMode" class="about-auto-check">
             <el-checkbox
               v-model="updateCheck.autoCheck"
             >
               {{ t('settings.autoCheckUpdate') }}
             </el-checkbox>
           </div>
-          <div v-if="!isMobile && !webServerMode" class="about-update-source">
+          <div v-if="!SSH_ONLY && !isMobile && !webServerMode" class="about-update-source">
             <span class="about-update-source-label">{{ t('settings.updateSource') }}</span>
             <el-select
               v-model="updateCheck.source"
@@ -1892,7 +1892,7 @@ import { uiPx } from '../utils/uiScale'
 
 const settingsStore = useSettingsStore()
 const syncStore = useSyncStore()
-const updateCheck = useUpdateCheck()
+const updateCheck = SSH_ONLY ? null : useUpdateCheck()
 const localStateStore = useLocalStateStore()
 const { t } = useI18n()
 const { resolveTunnelCredentials } = useTunnelCredentials()
@@ -2097,7 +2097,7 @@ async function handleScopeChange(v: string[]) {
 }
 
 async function handleCheckUpdate() {
-  await updateCheck.checkForUpdate(true)
+  await updateCheck?.checkForUpdate(true)
 }
 
 syncStore.loadConfig()
@@ -2999,7 +2999,7 @@ const categories = computed(() => {
     // Local data (data dir / encryption mode / master password) is managed
     // by the gateway in server mode — the tab has nothing to configure there.
     ...(!isMobile && !webServerMode.value ? [{ key: 'local-data', label: t('settings.localData'), icon: HardDrive, group: 'data' }] : []),
-    { key: 'sync', label: t('settings.sync'), icon: RefreshCw, group: 'data' },
+    ...(!SSH_ONLY ? [{ key: 'sync', label: t('settings.sync'), icon: RefreshCw, group: 'data' }] : []),
     { key: 'about', label: t('settings.about'), icon: Info, group: 'other' },
   ]
   return cats
@@ -3009,8 +3009,7 @@ const categories = computed(() => {
 // network & identities / AI / other); an entry without a group renders
 // without a header.
 const categoryGroups = computed(() => {
-  const allCats = categories.value as { key: string; label: string; icon: any; group?: string }[]
-  const cats = SSH_ONLY ? allCats.filter(c => !['ai', 'skills', 'commands', 'mcp-client', 'mcp'].includes(c.key)) : allCats
+  const cats = categories.value as { key: string; label: string; icon: any; group?: string }[]
   const defs = [
     { key: 'app', title: t('settings.groupApp') },
     { key: 'data', title: t('settings.groupData') },

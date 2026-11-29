@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { reactive, shallowReactive } from 'vue'
 import type { Panel, PanelStatus, ConnectionConfig } from '../types/workspace'
+import { SSH_ONLY } from '../features/sshOnly'
 import { DisableSessionOutputLog, RegisterSessionForPanel, UnregisterSession } from '../../bindings/github.com/ys-ll/uniterm/app'
 
 export interface TransferFileState {
@@ -53,6 +54,8 @@ const panelState = shallowReactive<{
   proxyAddrs: Map<string, string>
   vncCaches: Map<string, VNCCache>
   spiceCaches: Map<string, SPICECache>
+  // VNC/SPICE caches are unused in SSH-only builds; the maps stay typed for
+  // retained close-tab cleanup while the optional remote-desktop modules are absent.
 }>({
   panels: reactive(new Map()),
   // Deep reactive too: consumers capture the task array once at setup
@@ -179,14 +182,17 @@ export const usePanelStore = defineStore('panel', () => {
   }
 
   function setVNCCache(panelId: string, cache: VNCCache) {
+    if (SSH_ONLY) return
     panelState.vncCaches.set(panelId, cache)
   }
 
   function getVNCCache(panelId: string): VNCCache | undefined {
+    if (SSH_ONLY) return undefined
     return panelState.vncCaches.get(panelId)
   }
 
   function removeVNCCache(panelId: string) {
+    if (SSH_ONLY) return
     const cached = panelState.vncCaches.get(panelId)
     if (cached) {
       if (cached.container.parentNode) {
@@ -197,6 +203,7 @@ export const usePanelStore = defineStore('panel', () => {
   }
 
   function disconnectVNCCache(panelId: string) {
+    if (SSH_ONLY) return
     const cached = panelState.vncCaches.get(panelId)
     if (cached) {
       try { cached.rfb?.disconnect() } catch (_) {}
@@ -204,14 +211,17 @@ export const usePanelStore = defineStore('panel', () => {
   }
 
   function setSPICECache(panelId: string, cache: SPICECache) {
+    if (SSH_ONLY) return
     panelState.spiceCaches.set(panelId, cache)
   }
 
   function getSPICECache(panelId: string): SPICECache | undefined {
+    if (SSH_ONLY) return undefined
     return panelState.spiceCaches.get(panelId)
   }
 
   function removeSPICECache(panelId: string) {
+    if (SSH_ONLY) return
     const cached = panelState.spiceCaches.get(panelId)
     if (cached) {
       if (cached.container.parentNode) {
@@ -222,6 +232,7 @@ export const usePanelStore = defineStore('panel', () => {
   }
 
   function disconnectSPICECache(panelId: string) {
+    if (SSH_ONLY) return
     const cached = panelState.spiceCaches.get(panelId)
     if (cached) {
       try { cached.sc?.stop() } catch (_) {}

@@ -11,6 +11,7 @@ import { useTabStore } from '../stores/tabStore'
 import { useSessionStore } from '../stores/sessionStore'
 import { waitForTerminalSize } from '../services/terminalManager'
 import { fileTransferProto } from '../utils/fileTransferUtils'
+import { SSH_ONLY } from '../features/sshOnly'
 import type { ConnectionConfig } from '../types/session'
 
 // The session-type argument to CreateSession isn't always tab.config.type:
@@ -74,7 +75,7 @@ export function useDuplicateSession() {
     let config: ConnectionConfig | undefined
     if (panel.config) {
       try {
-        if (panel.type === 'container-exec') {
+        if (!SSH_ONLY && panel.type === 'container-exec') {
           // Exec panels can't be rebuilt via CreateSession (no such type); re-dial the exec stream.
           const c = panel.config
           info = c.containerExecNamespace

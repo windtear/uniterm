@@ -107,8 +107,8 @@
         <MenuDivider />
         <MenuItem @click="menu.closeMenu(); exportContent()">{{ t('terminal.export') }}</MenuItem>
         <MenuDivider />
-        <MenuItem @click="toggleRecording">{{ recordingActive ? t('record.stop') : t('record.start') }}</MenuItem>
-        <MenuItem @click="openRecordList">{{ t('record.openList') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="toggleRecording">{{ recordingActive ? t('record.stop') : t('record.start') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="openRecordList">{{ t('record.openList') }}</MenuItem>
       </MenuSubmenu>
 
       <!-- ④ 连接功能（SSH） -->
@@ -117,7 +117,7 @@
         <MenuItem @click="openSftp">{{ t(connectFileMenuKey(panel?.config)) }}</MenuItem>
         <MenuItem @click="uploadFileRz">{{ t('terminal.uploadFileRz') }}</MenuItem>
       </MenuSubmenu>
-      <MenuItem v-if="isSsh" @click="openMonitor">{{ t('sidebar.connectMonitor') }}</MenuItem>
+      <MenuItem v-if="isSsh && !SSH_ONLY" @click="openMonitor">{{ t('sidebar.connectMonitor') }}</MenuItem>
     </Menu>
 
     <!-- Gutter context menu — right-click on the line-number/time columns -->
@@ -149,13 +149,13 @@
     <TerminalScreenPreview :session-id="props.sessionId || ''" />
 
     <!-- Recording indicator: independent of menu state, click to stop. -->
-    <div v-if="recordingActive" class="rec-badge" :title="t('record.stop')" @click="toggleRecording">
+    <div v-if="!SSH_ONLY && recordingActive" class="rec-badge" :title="t('record.stop')" @click="toggleRecording">
       <span class="rec-dot"></span>
       REC {{ recordingElapsed }}
     </div>
 
     <!-- Terminal session recording list + replay dialog -->
-    <RecordList v-model:visible="recordListVisible" />
+    <RecordList v-if="!SSH_ONLY" v-model:visible="recordListVisible" />
   </div>
 </template>
 
@@ -227,6 +227,7 @@ import { recordWrite, stampCommandLine, currentAbsoluteLine, clearRegistry } fro
 import { useZmodemStore } from '../stores/zmodemStore'
 import ZmodemTransfer from './ZmodemTransfer.vue'
 import TerminalScreenPreview from './TerminalScreenPreview.vue'
+import { SSH_ONLY } from '../features/sshOnly'
 import RecordList from './RecordList.vue'
 import { getSessionRecorder, maybeWarnSensitive } from '../services/terminalRecorder'
 import { Events } from '@wailsio/runtime'

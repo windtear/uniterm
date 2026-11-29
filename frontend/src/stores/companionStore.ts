@@ -7,6 +7,7 @@ import { useTabStore } from './tabStore'
 import { useConnectionStore } from './connectionStore'
 import { useSettingsStore } from './settingsStore'
 import { useUiLayoutStore } from './uiLayoutStore'
+import { SSH_ONLY } from '../features/sshOnly'
 import { fileTransferProto } from '../utils/fileTransferUtils'
 import { unregisterTransferRoute } from '../services/transferTaskCenter'
 import type { ConnectionConfig } from '../types/session'
@@ -51,12 +52,12 @@ export const useCompanionStore = defineStore('companion', () => {
   // panel stayed disconnected until the tab was clicked once.
   const uiLayout = useUiLayoutStore()
   const filesVisible = computed(() => uiLayout.isViewActive('files'))
-  const monitorVisible = computed(() => uiLayout.isViewActive('monitor'))
+  const monitorVisible = computed(() => !SSH_ONLY && uiLayout.isViewActive('monitor'))
   const filesWidth = ref(DEFAULT_FILES_WIDTH)
-  const monitorWidth = ref(DEFAULT_MONITOR_WIDTH)
+  const monitorWidth = SSH_ONLY ? null : ref(DEFAULT_MONITOR_WIDTH)
   const entries = ref<Record<string, CompanionEntry>>({})
   const fileViewCache = ref<Record<string, FileViewCache>>({})
-  const monitorViewCache = ref<Record<string, MonitorViewCache>>({})
+  const monitorViewCache = SSH_ONLY ? null : ref<Record<string, MonitorViewCache>>({})
   // Per-files-panel "follow terminal path" flag (sidebar navigates when the
   // terminal's shell reports a cwd change). Ephemeral by design: never
   // persisted, resets with the session.
@@ -95,6 +96,7 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function getActiveContainerExecPanelId(): string | null {
+    if (SSH_ONLY) return null
     const pid = tabStore.getActivePanelId()
     if (!pid) return null
     const panel = panelStore.getPanel(pid)
@@ -126,7 +128,7 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function isContainerExecPanel(pid: string | null): boolean {
-    if (!pid) return false
+    if (SSH_ONLY || !pid) return false
     return panelStore.getPanel(pid)?.type === 'container-exec'
   }
 
@@ -158,6 +160,7 @@ export const useCompanionStore = defineStore('companion', () => {
   })
 
   const currentMonitorSessionId = computed(() => {
+    if (SSH_ONLY) return null
     const pid = activeSshPanelId.value
     if (!pid) return null
     return entries.value[pid]?.monitorSessionId ?? null
@@ -303,11 +306,12 @@ export const useCompanionStore = defineStore('companion', () => {
   // Push the enabled monitor sections (settings) to a monitor session so
   // its poll loop skips the disabled ones (less load on the node).
   function applyMonitorSections(monitorSessionId: string) {
+    if (SSH_ONLY) return
     SetMonitorSections(monitorSessionId, { ...settingsStore.settings.monitorSections }).catch(() => {})
   }
 
   // Re-push to every live monitor session when the setting changes.
-  watch(
+  if (!SSH_ONLY) watch(
     () => settingsStore.settings.monitorSections,
     () => {
       for (const entry of Object.values(entries.value)) {
@@ -318,6 +322,7 @@ export const useCompanionStore = defineStore('companion', () => {
   )
 
   async function ensureMonitor(sshPanelId: string): Promise<string | null> {
+    if (SSH_ONLY) return null
     const config = resolveConfig(sshPanelId)
     if (!config) return null
     const entry = ensureEntry(sshPanelId)
@@ -370,7 +375,7 @@ export const useCompanionStore = defineStore('companion', () => {
     if (fileViewCache.value[sshPanelId]) {
       delete fileViewCache.value[sshPanelId]
     }
-    if (monitorViewCache.value[sshPanelId]) {
+    if (!SSH_ONLY && monitorViewCache.value?.[sshPanelId]) {
       delete monitorViewCache.value[sshPanelId]
     }
     delete followPathByPanel.value[sshPanelId]
@@ -385,7 +390,7 @@ export const useCompanionStore = defineStore('companion', () => {
       unregisterTransferRoute(sftpId)
       panelStore.removeTransferTasks(sftpTransferKeyOf(sshPanelId))
     }
-    if (monitorId) {
+    if (!SSH_ONLY && monitorId) {
       try { await CloseSession(monitorId) } catch { /* ignore */ }
     }
   }
@@ -399,6 +404,7 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function setMonitorWidth(w: number) {
+    if (SSH_ONLY || !monitorWidth) return
     monitorWidth.value = Math.min(Math.max(w, 260), 560)
   }
 
@@ -411,10 +417,12 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function getMonitorViewCache(sshPanelId: string): MonitorViewCache | undefined {
+    if (SSH_ONLY || !monitorViewCache) return undefined
     return monitorViewCache.value[sshPanelId]
   }
 
   function setMonitorViewCache(sshPanelId: string, cache: MonitorViewCache) {
+    if (SSH_ONLY || !monitorViewCache) return
     monitorViewCache.value = { ...monitorViewCache.value, [sshPanelId]: cache }
   }
 

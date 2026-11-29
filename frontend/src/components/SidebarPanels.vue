@@ -34,11 +34,13 @@
           <MenuItem @click="onNewConnSelect('new-connection')">{{ t('header.newConnection') }}</MenuItem>
           <MenuItem @click="onNewConnSelect('new-workspace')">{{ t('workspace.newWorkspace') }}</MenuItem>
           <MenuItem @click="onNewConnSelect('new-group')">{{ t('conn.newGroupTitle') }}</MenuItem>
+          <template v-if="!SSH_ONLY">
+            <MenuDivider />
+            <MenuItem @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
+          </template>
           <MenuDivider />
-          <MenuItem @click="onNewConnSelect('netscan')">{{ t('netscan.title') }}</MenuItem>
-          <MenuDivider />
-          <MenuItem @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
-          <MenuItem @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
+          <MenuItem v-if="!SSH_ONLY" @click="onNewConnSelect('import')">{{ t('importExport.import') }}</MenuItem>
+          <MenuItem v-if="!SSH_ONLY" @click="onNewConnSelect('export')">{{ t('importExport.export') }}</MenuItem>
         </Menu>
       </div>
 

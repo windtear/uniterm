@@ -146,7 +146,7 @@ export interface ConnectionConfig {
     // legacy scaleViewport boolean (true → 'adaptive').
     rdpZoom?: string
   }
-  desktopView?: import('../utils/vncDisplays').DesktopView
+  desktopView?: import('../stubs/desktopDisplayStub').DesktopView
   // vncRepeaterID is forwarded to noVNC's RFB constructor as `repeaterID`.
   // Empty (default) — direct connection to the VNC server.
   // Non-empty — connect via an UltraVNC-compatible repeater using the given ID.

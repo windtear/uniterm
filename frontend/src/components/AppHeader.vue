@@ -169,6 +169,7 @@
           <MenuItem @click="openNewConnection">{{ t('header.newConnection') }}</MenuItem>
           <MenuItem @click="openCategory('identities')">{{ t('settings.identities') }}</MenuItem>
           <MenuItem @click="openCategory('proxies')">{{ t('settings.proxies') }}</MenuItem>
+          <MenuItem v-if="SSH_ONLY && !webServerMode" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
 
         <!-- 网络工具箱子菜单：网络扫描 / 本地服务 / SSH隧道。Server deployments
@@ -184,7 +185,6 @@
                browser user cannot reach — desktop-only. -->
           <MenuItem v-if="!webServerMode" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
-
         <!-- 开发者工具箱：JSON 格式化 / 哈希与编码 -->
         <MenuItem @click="openTools">{{ t('tools.title') }}</MenuItem>
 
@@ -202,22 +202,22 @@
         <MenuDivider />
 
         <!-- 导入 / 导出连接 -->
-        <MenuItem @click="openImport">{{ t('importExport.import') }}</MenuItem>
-        <MenuItem @click="openExport">{{ t('importExport.export') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="openImport">{{ t('importExport.import') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="openExport">{{ t('importExport.export') }}</MenuItem>
 
         <MenuDivider />
 
         <!-- 设置 / 云同步 / 关于 / 检查更新 -->
         <MenuItem :shortcut="menuShortcut('openSettings')" @click="openCategory('basic')">{{ t('settings.title') }}</MenuItem>
-        <MenuItem @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY" @click="openCategory('sync')">{{ t('settings.sync') }}</MenuItem>
         <MenuItem @click="openCategory('about')">{{ t('settings.about') }}</MenuItem>
         <!-- In-app update download is desktop-only; server deployments update
              by pulling a new image and the backend refuses the call. -->
-        <MenuItem v-if="!isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
+        <MenuItem v-if="!SSH_ONLY && !isMobilePlatform(platform.value) && features.enabled('update')" @click="checkUpdate">{{ t('settings.checkUpdate') }}</MenuItem>
       </Menu>
 
-      <ImportDialog v-model:visible="showImportDialog" />
-      <ExportDialog v-model:visible="showExportDialog" />
+      <ImportDialog v-if="!SSH_ONLY" v-model:visible="showImportDialog" />
+      <ExportDialog v-if="!SSH_ONLY" v-model:visible="showExportDialog" />
     </div>
 
     <!-- Web edition account menu: renders nothing unless /api/web/mode reports
@@ -300,7 +300,7 @@ watch(
 )
 
 // ── Settings dropdown menu ──
-const updateCheck = useUpdateCheck()
+const updateCheck = SSH_ONLY ? null : useUpdateCheck()
 const showSettingsMenu = ref(false)
 const settingsBtnRef = ref<HTMLElement | null>(null)
 const settingsMenuRef = ref<InstanceType<typeof Menu> | null>(null)
@@ -391,7 +391,7 @@ function openNewConnection() {
 }
 
 function checkUpdate() {
-  updateCheck.checkForUpdate(true)
+  updateCheck?.checkForUpdate(true)
   closeSettingsMenu()
 }
 

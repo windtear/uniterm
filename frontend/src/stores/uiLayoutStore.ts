@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useLocalStateStore } from './localStateStore'
 import { useSettingsStore } from './settingsStore'
 import { PANEL_LOCATION_DEFAULTS, SIDEBAR_TAB_ORDER } from '../types/settings'
+import { SSH_ONLY } from '../features/sshOnly'
 
 // Dock position of a sidebar view: left sidebar, right rail or bottom panel.
 export type PanelLocation = 'sidebar' | 'right' | 'bottom'
@@ -99,7 +100,7 @@ export const useUiLayoutStore = defineStore('uiLayout', () => {
   // All views in persisted order (missing ids append in SIDEBAR_TAB_ORDER
   // order). Each strip filters this by dock location.
   const orderedViews = computed<string[]>(() => {
-    const known = SIDEBAR_TAB_ORDER.map(tab => tab.key)
+    const known = SSH_ONLY ? SIDEBAR_TAB_ORDER.filter(tab => tab.key !== 'monitor').map(tab => tab.key) : SIDEBAR_TAB_ORDER.map(tab => tab.key)
     const saved = panelOrder.value.filter(v => known.includes(v))
     const missing = known.filter(k => !saved.includes(k))
     return [...saved, ...missing]

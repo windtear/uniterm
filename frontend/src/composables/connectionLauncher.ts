@@ -107,6 +107,7 @@ export async function launchFileBrowser(config: ConnectionConfig, opts: LaunchOp
 // app:connect-monitor window event). Forces the monitor spec regardless of
 // config.type.
 export async function launchMonitor(config: ConnectionConfig, opts: LaunchOptions = {}) {
+  if (SSH_ONLY) return
   const persist = opts.persist ?? true
   if (persist) persistConnection(config)
   await runSpec('monitor', config, SPECS.monitor, opts)
@@ -130,6 +131,7 @@ export async function launchLocalFileBrowser(config: ConnectionConfig, opts: Lau
 // exec/cp). Never persists — it is a transient view bound to a container
 // connection; the config carries the container connection id + container id.
 export async function launchContainerFileBrowser(config: ConnectionConfig, opts: LaunchOptions = {}) {
+  if (SSH_ONLY) return
   const fileConfig: ConnectionConfig = { ...config, type: 'container-file' }
   await runSpec('container-file', fileConfig, SPECS['container-file'], { ...opts, persist: false })
 }

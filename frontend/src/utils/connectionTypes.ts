@@ -127,7 +127,12 @@ export const CONNECTION_TYPES: ConnectionTypeInfo[] = [
 ]
 
 
-export const FORM_VISIBLE_CONNECTION_TYPES: ConnectionTypeInfo[] = CONNECTION_TYPES.filter(info => {
+export const CONNECTION_TYPE_REGISTRY: ConnectionTypeInfo[] = SSH_ONLY
+  ? CONNECTION_TYPES.filter(info => isSSHOnlyConnectionType(info.type)
+    || ['workspace', 'settings', 'tools', 'start'].includes(info.type))
+  : CONNECTION_TYPES
+
+export const FORM_VISIBLE_CONNECTION_TYPES: ConnectionTypeInfo[] = CONNECTION_TYPE_REGISTRY.filter(info => {
   if (!SSH_ONLY) return true
   if (info.formHidden) return false
   return isSSHOnlyConnectionType(info.type)
@@ -156,7 +161,7 @@ export function typeFilterKey(info: ConnectionTypeInfo): string {
 }
 
 export function connectionTypeInfo(type: string): ConnectionTypeInfo | undefined {
-  return CONNECTION_TYPES.find(t => t.type === type)
+  return CONNECTION_TYPE_REGISTRY.find(t => t.type === type)
 }
 
 // Icon for a config/panel-like object. Discriminated subtypes of a base type
@@ -173,7 +178,7 @@ export function connectionTypeIconOfKind(type: string | null | undefined): Compo
 // Label for a filter key ('database:mysql', 'container:docker', 'redis', ...).
 // Returns undefined when the key is unknown so callers can fall back.
 export function connectionTypeLabel(key: string): string | undefined {
-  return CONNECTION_TYPES.find(t => typeFilterKey(t) === key)?.label
+  return CONNECTION_TYPE_REGISTRY.find(t => typeFilterKey(t) === key)?.label
 }
 
 // Label the new-connection form displays for an entry (localized when available).
@@ -181,7 +186,7 @@ export function connectionTypeFormLabel(info: ConnectionTypeInfo, t: (key: strin
   return info.labelKey ? t(info.labelKey) : info.label
 }
 
-export const SQL_DB_TYPES = CONNECTION_TYPES
+export const SQL_DB_TYPES = CONNECTION_TYPE_REGISTRY
   .filter(t => t.type === 'database' && t.dbType)
   .map(t => t.dbType!)
 
@@ -191,7 +196,7 @@ export function isSqlDbType(dbType?: string): boolean {
 
 export function defaultPortFor(type: string, dbType?: string): number | undefined {
   const info = dbType
-    ? CONNECTION_TYPES.find(t => t.type === type && t.dbType === dbType)
-    : CONNECTION_TYPES.find(t => t.type === type)
+    ? CONNECTION_TYPE_REGISTRY.find(t => t.type === type && t.dbType === dbType)
+    : CONNECTION_TYPE_REGISTRY.find(t => t.type === type)
   return info?.defaultPort
 }

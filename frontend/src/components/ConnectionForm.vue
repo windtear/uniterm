@@ -353,7 +353,7 @@
               </el-form-item>
             </template>
             <!-- ── K8s 字段 ── -->
-            <template v-if="form.type === 'k8s'">
+            <template v-if="form.type === 'k8s' && !SSH_ONLY">
               <el-form-item :label="t('conn.k8sConfigSource')">
                 <el-radio-group v-model="k8sSourceMode">
                   <el-radio-button value="inline">{{ t('conn.k8sConfigSourceInline') }}</el-radio-button>
@@ -425,7 +425,7 @@
               </el-form-item>
             </template>
             <!-- ── Container 字段 ── -->
-            <template v-if="form.type === 'container'">
+            <template v-if="form.type === 'container' && !SSH_ONLY">
               <el-form-item :label="t('conn.containerTransport')">
                 <el-radio-group v-model="form.containerTransport">
                   <el-radio-button value="ssh">{{ t('conn.transportSSH') }}</el-radio-button>
@@ -453,7 +453,7 @@
                 <div class="field-hint">{{ t('conn.containerLocalHint') }}</div>
               </el-form-item>
             </template>
-            <template v-if="form.type === 'x11-desktop'">
+            <template v-if="form.type === 'x11-desktop' && !SSH_ONLY">
               <el-form-item :label="t('conn.x11DesktopDE')" required>
                 <el-select v-model="form.x11DesktopDesktopType">
                   <el-option label="GNOME" value="gnome" />
@@ -524,11 +524,11 @@
                     <el-input-number v-model="sshKeepAliveIntervalSec" :min="10" :max="3600" :step="10" controls-position="right" style="width: 8rem" />
                   </el-form-item>
                 </div>
-                <el-form-item v-if="form.type === 'ssh' && !isMobilePlatform() && !webServerMode" :label="t('conn.x11Forwarding')">
+                <el-form-item v-if="form.type === 'ssh' && !SSH_ONLY && !isMobilePlatform() && !webServerMode" :label="t('conn.x11Forwarding')">
                   <el-switch v-model="form.x11Forwarding" />
                   <span v-if="x11HintKey" class="field-hint hint-after-switch">{{ t(x11HintKey) }}</span>
                 </el-form-item>
-                <template v-if="form.type === 'rdp'">
+                <template v-if="form.type === 'rdp' && !SSH_ONLY">
                   <!-- rdpDomain stays connection-local even under identity auth:
                        the keystore identity carries no domain. -->
                   <el-form-item :label="t('conn.rdpDomain')">
@@ -893,6 +893,7 @@ import { OpenFileDialog, OpenFileDialogFiltered, OpenPrivateKeyFile, OpenKubecon
 import { ElInput } from 'element-plus'
 import { msg } from '../services/message'
 import { Plus, Trash2, ChevronDown, ChevronRight, ChevronUp, FolderOpen, Eye, EyeOff, RefreshCw, CircleCheck, CircleX, KeyRound } from '@lucide/vue'
+import { SSH_ONLY } from '../features/sshOnly'
 import { listContexts } from '../services/k8sClient'
 import SyntaxEditor from './SyntaxEditor.vue'
 import type { K8sContextInfo } from '../types/k8s'
@@ -908,6 +909,8 @@ import {
   readBrowserFileAsText,
 } from '../services/webSftpBridge'
 import { RDP_RESOLUTION_PRESETS } from '../utils/rdpResolutions'
+// RDP resolution presets are unreachable in the SSH-only profile; keep the
+// array empty so retained computed/reset helpers do not import the remote-desktop preset module.
 import { CATEGORY_META, CATEGORY_ORDER, FORM_VISIBLE_CONNECTION_TYPES, connectionTypeFormLabel, connectionTypeInfo, defaultPortFor } from '../utils/connectionTypes'
 import { getShellLabel as getShellLabelBase } from '../utils/shellLabel'
 import { backendErrorText } from '../utils/backendError'
@@ -962,11 +965,13 @@ interface SubTypeInfo {
 }
 
 // Category sidebar and subtype cards derive from the connectionTypes registry.
-const categories = computed(() => CATEGORY_ORDER.map(key => ({
-  key,
-  label: t(CATEGORY_META[key].labelKey),
-  icon: CATEGORY_META[key].icon,
-})))
+const categories = computed(() => CATEGORY_ORDER
+  .filter(key => !SSH_ONLY || allSubTypes.value[key].length > 0)
+  .map(key => ({
+    key,
+    label: t(CATEGORY_META[key].labelKey),
+    icon: CATEGORY_META[key].icon,
+  })))
 
 const allSubTypes = computed((): Record<string, SubTypeInfo[]> => {
   const groups: Record<string, SubTypeInfo[]> = {}
@@ -1394,13 +1399,15 @@ const form = reactive<ConnectionConfig>({
   s3Bucket: '',
   s3UrlStyle: 'virtual',
   logOnConnect: false,
-  k8sConfigPath: '~/.kube/config',
-  k8sConfigInline: '',
-  k8sContext: '',
-  k8sNamespace: 'default',
-  containerTransport: 'ssh',
-  containerSSHConnId: undefined,
-  containerRuntime: 'docker',
+  ...(SSH_ONLY ? {} : {
+    k8sConfigPath: '~/.kube/config',
+    k8sConfigInline: '',
+    k8sContext: '',
+    k8sNamespace: 'default',
+    containerTransport: 'ssh',
+    containerSSHConnId: undefined,
+    containerRuntime: 'docker',
+  }),
   proxyId: undefined,
   x11DesktopDesktopType: 'gnome',
   x11DesktopCustomCmd: '',
@@ -1495,7 +1502,7 @@ const RDP_CUSTOM_RESOLUTION = 'custom'
 // fullscreen toolbar selectors; plus a "custom" entry that reveals free
 // width/height inputs — the RDP protocol accepts any desktop size, so
 // presets cannot cover every monitor (e.g. 1360×768).
-const rdpResolutions = RDP_RESOLUTION_PRESETS
+const rdpResolutions = SSH_ONLY ? [] : RDP_RESOLUTION_PRESETS
 
 // computed (not a plain const) so the labels re-evaluate when the UI locale
 // changes; a const would freeze the language from component-mount time.
@@ -1650,7 +1657,7 @@ watch(() => props.editConfig, (config) => {
         form.authType = 'password'
       }
     }
-    form.x11Forwarding = config.x11Forwarding ?? false
+    if (!SSH_ONLY) form.x11Forwarding = config.x11Forwarding ?? false
     // The NLA switch must follow the new-connection default (true) when the
     // stored config predates the field: otherwise editing an old connection
     // and switching its type to RDP silently turns NLA off, and NLA-only
@@ -1676,11 +1683,11 @@ watch(() => props.editConfig, (config) => {
     if (config.serialParity) serialParityValue.value = config.serialParity
     if (config.type === 'serial') scanSerialPorts()
     // Sync k8s source-mode radio from restored config
-    if (config.type === 'k8s') {
+    if (!SSH_ONLY && config.type === 'k8s') {
       k8sSourceMode.value = config.k8sConfigInline ? 'inline' : 'file'
     }
     // Defaults for container connections saved before these fields existed
-    if (config.type === 'container') {
+    if (!SSH_ONLY && config.type === 'container') {
       form.containerTransport = config.containerTransport ?? 'ssh'
       form.containerRuntime = config.containerRuntime ?? 'docker'
     }
@@ -1845,7 +1852,7 @@ function resetForm() {
   postLoginMode.value = 'script'
   form.sftpMaxConcurrency = 5
   form.fileTransferProto = 'sftp'
-  form.x11Forwarding = false
+  if (!SSH_ONLY) form.x11Forwarding = false
   form.agentForwarding = false
   form.sshKeepAliveEnabled = null
   form.sshKeepAliveInterval = 0
@@ -1878,18 +1885,22 @@ function resetForm() {
   form.tunnelSSHConnId = undefined
   form.proxyId = undefined
   form.logOnConnect = false
-  form.k8sConfigPath = '~/.kube/config'
-  form.k8sConfigInline = ''
-  form.k8sContext = ''
-  form.k8sNamespace = 'default'
-  k8sNamespaceTouched.value = false
-  form.containerTransport = 'ssh'
-  form.containerSSHConnId = undefined
-  form.containerRuntime = 'docker'
-  k8sSourceMode.value = 'inline'
-  k8sContexts.value = []
-  k8sContextsLoading.value = false
-  k8sContextsError.value = ''
+  if (!SSH_ONLY) {
+    form.k8sConfigPath = '~/.kube/config'
+    form.k8sConfigInline = ''
+    form.k8sContext = ''
+    form.k8sNamespace = 'default'
+    k8sNamespaceTouched.value = false
+    form.containerTransport = 'ssh'
+    form.containerSSHConnId = undefined
+    form.containerRuntime = 'docker'
+  }
+  if (!SSH_ONLY) {
+    k8sSourceMode.value = 'inline'
+    k8sContexts.value = []
+    k8sContextsLoading.value = false
+    k8sContextsError.value = ''
+  }
   rdpResolution.value = RDP_ADAPTIVE_RESOLUTION
   form.x11DesktopDesktopType = 'gnome'
   form.x11DesktopCustomCmd = ''
@@ -1924,6 +1935,7 @@ async function confirmNewGroup() {
 }
 
 async function reloadK8sContexts() {
+  if (SSH_ONLY) return
   k8sContextsLoading.value = true
   k8sContextsError.value = ''
   try {
@@ -2014,6 +2026,7 @@ async function importKeyText() {
 }
 
 async function importKubeconfigText() {
+  if (SSH_ONLY) return
   try {
     if (await isWebServerMode()) {
       const [file] = await pickBrowserFiles({ accept: '.yaml,.yml,.conf' })
@@ -2034,6 +2047,7 @@ async function importKubeconfigText() {
 }
 
 async function pickKubeconfigFile() {
+  if (SSH_ONLY) return
   try {
     if (await isWebServerMode()) {
       const staged = await pickAndStageLocalFileInBrowser('.yaml,.yml,.conf', { keep: true })
@@ -2048,12 +2062,13 @@ async function pickKubeconfigFile() {
 }
 
 watch(() => [k8sSourceMode.value, form.k8sConfigPath, form.k8sConfigInline], () => {
-  if (hydrating.value) return
+  if (SSH_ONLY || hydrating.value) return
   form.k8sContext = ''
   k8sContexts.value = []
 })
 
 watch(() => form.type, (t) => {
+  if (SSH_ONLY) return
   if (t === 'k8s' && (form.k8sConfigPath || form.k8sConfigInline)) {
     reloadK8sContexts()
   }
@@ -2067,7 +2082,7 @@ function onK8sNamespaceInput() {
 // already hand-typed a value. Editing an existing connection runs under
 // hydrating, where the stored namespace must win.
 watch(() => form.k8sContext, (ctxName) => {
-  if (hydrating.value) return
+  if (SSH_ONLY || hydrating.value) return
   if (k8sNamespaceTouched.value) return
   if (!ctxName) return
   const ctx = k8sContexts.value.find(c => c.name === ctxName)
@@ -2247,7 +2262,7 @@ function removeExpectStep(index: number) {
 }
 
 function validateContainer(): boolean {
-  if (form.type !== 'container') return true
+  if (SSH_ONLY || form.type !== 'container') return true
   if (form.containerTransport === 'ssh' && !form.containerSSHConnId) {
     msg.error(t('conn.containerSSHRefRequired'))
     return false
@@ -2257,7 +2272,7 @@ function validateContainer(): boolean {
 }
 
 function validateX11Desktop(): boolean {
-  if (form.type !== 'x11-desktop') return true
+  if (SSH_ONLY || form.type !== 'x11-desktop') return true
   if (form.x11DesktopDesktopType === 'custom' && !form.x11DesktopCustomCmd?.trim()) {
     msg.error(t('conn.x11DesktopCustomCmdRequired'))
     return false

@@ -220,7 +220,6 @@ import NetworkScanTabContent from './components/netscan/NetworkScanTabContent.vu
 import PacketCaptureTabContent from './components/packetcap/PacketCaptureTabContent.vue'
 import FirewallTabContent from './components/firewall/FirewallTabContent.vue'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
-import LocalServices from './components/localsrv/LocalServices.vue'
 import WorkspaceContent from './components/WorkspaceContent.vue'
 import FileTabContent from './components/FileTabContent.vue'
 import RDPTabContent from './components/RDPTabContent.vue'
@@ -429,11 +428,11 @@ const companionStore = useCompanionStore()
 const settingsStore = useSettingsStore()
 const localStateStore = useLocalStateStore()
 const uiLayout = useUiLayoutStore()
-const containerStore = useContainerStore()
+const containerStore = SSH_ONLY ? null : useContainerStore()
 const syncStore = useSyncStore()
 const tunnelStore = useTunnelStore()
 const features = useFeaturesStore()
-const updateCheck = useUpdateCheck()
+const updateCheck = SSH_ONLY ? null : useUpdateCheck()
 let uninstallFocusRestore: (() => void) | null = null
 // Unsubscribers for module-level Wails EventsOn listeners (FE-03).
 // Tray menu → open the settings tab (Go shows the window first).
@@ -985,7 +984,7 @@ onMounted(async () => {
   // Update check does an IPC roundtrip (GetAppInfo/isWebServerMode) and
   // schedules network requests — nothing on screen depends on it, so keep it
   // off the startup critical path.
-  deferToIdle(() => updateCheck.initAutoCheck())
+  if (updateCheck) deferToIdle(() => updateCheck.initAutoCheck())
 
   // Load local-only state (sidebar visibility, background image, etc.)
   await localStateStore.init()
@@ -1132,9 +1131,11 @@ onMounted(async () => {
   window.addEventListener('app:connect-container-file', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchContainerFileBrowser(c, { prevStart: prev?.type === 'start' ? prev : undefined, afterTabId: d?.sourceTabId, initialPath: d?.initialPath }) }
   }) as EventListener)
-  window.addEventListener('app:connect-monitor', ((e: CustomEvent) => {
-    const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; openMonitorPanel(c, prev?.type === 'start' ? prev : undefined, d?.sourceTabId) }
-  }) as EventListener)
+  if (!SSH_ONLY) {
+    window.addEventListener('app:connect-monitor', ((e: CustomEvent) => {
+      const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; openMonitorPanel(c, prev?.type === 'start' ? prev : undefined, d?.sourceTabId) }
+    }) as EventListener)
+  }
   window.addEventListener('app:connect-rdp', ((e: CustomEvent) => {
     const d = e.detail; const c = d?.config || d; if (c) { const prev = tabStore.activeTab; launchConnection(c, { prevStart: prev?.type === 'start' ? prev : undefined }) }
   }) as EventListener)
@@ -1396,7 +1397,7 @@ function applyKeybindings() {
 onUnmounted(() => {
   uninstallGlobalListener()
   uninstallFocusRestore?.()
-  updateCheck.dispose()
+  updateCheck?.dispose()
   window.removeEventListener('input:contextmenu', onInputContextMenu)
   document.removeEventListener('wheel', onWheel, { capture: true })
   document.removeEventListener('keydown', onPlatformSystemShortcut, true)
@@ -1451,14 +1452,17 @@ function openTools() {
 }
 
 function openNetscan() {
+  if (SSH_ONLY) return
   netscanVisible.value = true
 }
 
 function openPacketcap() {
+  if (SSH_ONLY) return
   packetcapVisible.value = true
 }
 
 function openFirewall() {
+  if (SSH_ONLY) return
   firewallVisible.value = true
 }
 
@@ -1474,6 +1478,7 @@ function onNetscanNewConnection(d: { host: string; port?: number; type?: string 
 }
 
 function openLocalServices() {
+  if (SSH_ONLY) return
   localServicesVisible.value = true
 }
 
@@ -1564,7 +1569,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
     }
   }
   // Close monitor session
-  if (tab && tab.type === 'monitor') {
+  if (!SSH_ONLY && tab && tab.type === 'monitor') {
     const p = panelStore.getPanel(tab.panelId)
     if (p?.sessionId) {
       try { await CloseSession(p.sessionId) } catch (_) {}
@@ -1572,7 +1577,7 @@ async function closeTab(tabId: string, opts: { skipConfirm?: boolean } = {}) {
   }
   // Close container session (KeepAlive may keep the component mounted, so the
   // poll timer + backend connection in containerStore must be closed explicitly)
-  if (tab && tab.type === 'container') {
+  if (!SSH_ONLY && tab && tab.type === 'container' && containerStore) {
     containerStore.close(tab.id)
   }
   // Terminal sessions must be explicitly closed to terminate the connection/shell process
@@ -1711,10 +1716,12 @@ function k8sConnectionForTab(tab: any): ConnectionConfig {
     port: 0,
     user: '',
     authType: 'password',
-    k8sConfigPath: '',
-    k8sConfigInline: '',
-    k8sContext: '',
-    k8sNamespace: '',
+    ...(SSH_ONLY ? {} : {
+      k8sConfigPath: '',
+      k8sConfigInline: '',
+      k8sContext: '',
+      k8sNamespace: '',
+    }),
   } as ConnectionConfig)
 }
 
@@ -1741,7 +1748,10 @@ function onSidebarConnect(config: ConnectionConfig, kind?: 'file' | 'wsl-file' |
   const prev = tabStore.activeTab
   const prevStart = prev?.type === 'start' ? prev : undefined
   if (kind === 'file') return void openFileBrowser(config, prevStart)
-  if (kind === 'monitor') return void openMonitorPanel(config, prevStart)
+  if (kind === 'monitor') {
+    if (SSH_ONLY) return
+    return void openMonitorPanel(config, prevStart)
+  }
   if (kind === 'wsl-file') return void launchWslFileBrowser(config, { prevStart })
   return onConnect(config)
 }
@@ -1948,6 +1958,7 @@ async function reconnectDatabasePanel(panel: { id: string; sessionId: string | n
 // Force-reconnect a monitor panel. The session is created in
 // connectionLauncher (runSpec), so it's re-initiated here like the database panels.
 async function reconnectMonitorPanel(panel: { id: string; sessionId: string | null; config: ConnectionConfig | null }) {
+  if (SSH_ONLY) return
   const oldId = panel.sessionId
   if (oldId) {
     try { await CloseSession(oldId) } catch (_) {}
@@ -1990,7 +2001,7 @@ function onPanelReconnectEvent(e: Event) {
   // component), so their right-click 「重连」(Reconnect) is handled here.
   // Terminal and desktop-protocol panels handle the same event themselves.
   if (DB_FAMILY_PANEL_TYPES.includes(panel.type)) reconnectDatabasePanel(panel)
-  else if (panel.type === 'monitor') reconnectMonitorPanel(panel)
+  else if (!SSH_ONLY && panel.type === 'monitor') reconnectMonitorPanel(panel)
   else if (panel.type === 'sftp') reconnectSftpPanel(panel)
 }
 

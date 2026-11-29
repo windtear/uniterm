@@ -24,6 +24,7 @@ import MenuItem from './MenuItem.vue'
 import MenuSubmenu from './MenuSubmenu.vue'
 import { useI18n } from '../i18n'
 import { useConnectionStore } from '../stores/connectionStore'
+import { SSH_ONLY, isSSHOnlyConnectionType } from '../features/sshOnly'
 import { CATEGORY_META, connectionTypeLabel } from '../utils/connectionTypes'
 import type { ConnectionCategory } from '../utils/connectionTypes'
 import { formatTypeFilterLabel, getConnectionTypeKey, getTypeCategory, getTypeFilterCatalog } from '../utils/quickConnect'
@@ -54,7 +55,9 @@ function onSelect(key: string) {
 }
 
 const groups = computed(() => {
-  const connKeys = new Set(connectionStore.connections.map(c => getConnectionTypeKey(c)))
+  const connKeys = new Set(connectionStore.connections
+    .filter(c => !SSH_ONLY || isSSHOnlyConnectionType(c.type) || c.type === 'workspace')
+    .map(c => getConnectionTypeKey(c)))
   const catalog = getTypeFilterCatalog(t)
   const catalogKeys = new Set(catalog.flatMap(g => g.items.map(i => i.key)))
 
