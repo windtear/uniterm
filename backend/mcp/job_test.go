@@ -925,6 +925,54 @@ func TestTail(t *testing.T) {
 	}
 }
 
+// TestTailBackfillsScrollback verifies that Tail keeps reading past the visible
+// grid into scrollback, so output that already scrolled off a short screen
+// still comes back.
+func TestTailBackfillsScrollback(t *testing.T) {
+	s := NewScreen(20, minRows)
+	var b strings.Builder
+	for i := 1; i <= 10; i++ {
+		fmt.Fprintf(&b, "%d\r\n", i)
+	}
+	s.Feed([]byte(b.String()))
+
+	if got, want := s.Tail(10), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10"; got != want {
+		t.Fatalf("Tail(10) = %q, want %q", got, want)
+	}
+	// A request that fits on screen must stay within the visible rows.
+	if got, want := s.Tail(3), "8\n9\n10"; got != want {
+		t.Fatalf("Tail(3) = %q, want %q", got, want)
+	}
+}
+
+// TestTailHonorsEraseDisplayScrollback pins the ED2/ED3 split: 2J clears only
+// the visible screen (scrollback survives), 3J clears only the saved lines.
+func TestTailHonorsEraseDisplayScrollback(t *testing.T) {
+	newScrolledScreen := func() *Screen {
+		s := NewScreen(20, minRows)
+		s.Feed([]byte("1\r\n2\r\n3\r\n4\r\n5\r\n6\r\n7"))
+		return s
+	}
+
+	t.Run("ED2 preserves scrollback", func(t *testing.T) {
+		s := newScrolledScreen()
+		s.Feed([]byte("\x1b[2J"))
+
+		if got, want := s.Tail(20), "1\n2"; got != want {
+			t.Fatalf("Tail after ED2 = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("ED3 clears scrollback only", func(t *testing.T) {
+		s := newScrolledScreen()
+		s.Feed([]byte("\x1b[3J"))
+
+		if got, want := s.Tail(20), "3\n4\n5\n6\n7"; got != want {
+			t.Fatalf("Tail after ED3 = %q, want %q", got, want)
+		}
+	})
+}
+
 // TestRandomBytesNoPanic is a fuzz-style soak: the parser sees untrusted
 // remote bytes, so no input may panic or corrupt internal invariants.
 func TestRandomBytesNoPanic(t *testing.T) {

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const {
   mockAppendFileBase64,
   mockFileSize,
+  mockFileModTimeMillis,
   mockOpenDirectoryDialog,
   mockOpenMultipleFilesDialog,
   mockGetSaveTempPath,
@@ -15,6 +16,7 @@ const {
   mockSessionWrite,
   mockSessionWriteBinary,
   mockReadFileChunkBase64,
+  mockSetFileModTimeMillis,
   mockWriteFileBase64,
   sentryInstances,
   runtimeState,
@@ -27,6 +29,7 @@ const {
   return {
     mockAppendFileBase64: vi.fn().mockResolvedValue(undefined),
     mockFileSize: vi.fn().mockResolvedValue(3),
+    mockFileModTimeMillis: vi.fn().mockResolvedValue(1_700_000_000_000),
     mockOpenDirectoryDialog: vi.fn().mockResolvedValue('C:\\Downloads'),
     mockOpenMultipleFilesDialog: vi.fn().mockResolvedValue([]),
     mockGetSaveTempPath: vi.fn().mockResolvedValue('/home/u/.cache/uniterm-web-staging/save/1_z.bin'),
@@ -39,6 +42,7 @@ const {
     mockSessionWrite: vi.fn().mockResolvedValue(undefined),
     mockSessionWriteBinary: vi.fn().mockResolvedValue(undefined),
     mockReadFileChunkBase64: vi.fn().mockResolvedValue('AQID'),
+    mockSetFileModTimeMillis: vi.fn().mockResolvedValue(undefined),
     mockWriteFileBase64: vi.fn().mockResolvedValue(undefined),
     sentryInstances,
     runtimeState,
@@ -71,10 +75,12 @@ vi.mock('@wailsio/runtime', () => ({
 vi.mock('../../bindings/github.com/ys-ll/uniterm/app', () => ({
   AppendFileBase64: mockAppendFileBase64,
   FileSize: mockFileSize,
+  FileModTimeMillis: mockFileModTimeMillis,
   OpenDirectoryDialog: mockOpenDirectoryDialog,
   OpenMultipleFilesDialog: mockOpenMultipleFilesDialog,
   GetSaveTempPath: mockGetSaveTempPath,
   ReadFileChunkBase64: mockReadFileChunkBase64,
+  SetFileModTimeMillis: mockSetFileModTimeMillis,
   SessionEndZmodem: mockSessionEndZmodem,
   SessionEndZmodemWithTrailing: mockSessionEndZmodemWithTrailing,
   SessionStartZmodem: mockSessionStartZmodem,
@@ -120,7 +126,7 @@ function base64ToBytes(b64: string): number[] {
 
 // Builds a fake zmodem 'receive' session + offer for a download of the given
 // byte chunks. Returns handles the test can drive.
-function makeDownload(chunks: number[][]) {
+function makeDownload(chunks: number[][], mtime?: Date) {
   const state: {
     offerHandler?: (offer: any) => void | Promise<void>
     sessionEndHandler?: () => void
@@ -129,7 +135,7 @@ function makeDownload(chunks: number[][]) {
     zsession: any
   } = {} as any
   const offer = {
-    get_details: () => ({ name: 'large.bin', size: chunks.flat().length }),
+    get_details: () => ({ name: 'large.bin', size: chunks.flat().length, mtime }),
     accept: vi.fn(async (options?: { on_input?: (payload: number[]) => void }) => {
       state.accept = { options }
       for (const c of chunks) options?.on_input?.(c)
@@ -185,6 +191,8 @@ describe('startZmodemService', () => {
     mockPickBrowserFiles.mockResolvedValue([])
     mockStageLocalFilesInBrowser.mockResolvedValue({ status: 'ok', stagedPath: '/home/u/.cache/uniterm-web-staging/staged.bin' })
     mockAppendFileBase64.mockResolvedValue(undefined)
+    mockFileModTimeMillis.mockResolvedValue(1_700_000_000_000)
+    mockSetFileModTimeMillis.mockResolvedValue(undefined)
     mockSessionWriteBinary.mockResolvedValue(undefined)
     mockSessionStartZmodem.mockResolvedValue(undefined)
     mockSessionEndZmodem.mockResolvedValue(undefined)
@@ -212,6 +220,119 @@ describe('startZmodemService', () => {
     expect(mockWriteFileBase64).not.toHaveBeenCalled()
     expect(onComplete).toHaveBeenCalledWith(['C:\\Downloads\\large.bin'])
     expect(mockSessionEndZmodem).toHaveBeenCalledWith('s1')
+    expect(mockSetFileModTimeMillis).not.toHaveBeenCalled()
+  })
+
+  it('preserves the offered modification time after an sz download is flushed', async () => {
+    const mtime = new Date('2024-03-04T05:06:07Z')
+    const s = makeDownload([[1, 2, 3]], mtime)
+    const events: string[] = []
+    mockAppendFileBase64.mockImplementation(async () => { events.push('write') })
+    mockSetFileModTimeMillis.mockImplementation(async () => { events.push('mtime') })
+
+    startZmodemService({ sessionId: 's1' })
+    sentryInstances[0].on_detect({ confirm: () => s.zsession })
+    await sleepTicks()
+
+    expect(mockSetFileModTimeMillis).toHaveBeenCalledWith(
+      'C:\\Downloads\\large.bin',
+      mtime.getTime(),
+    )
+    expect(events).toEqual(['write', 'mtime'])
+  })
+
+  it('creates an empty sz file before preserving its modification time', async () => {
+    const mtime = new Date('2024-03-04T05:06:07Z')
+    const s = makeDownload([], mtime)
+
+    startZmodemService({ sessionId: 's1' })
+    sentryInstances[0].on_detect({ confirm: () => s.zsession })
+    await sleepTicks()
+
+    expect(mockAppendFileBase64).toHaveBeenCalledWith(
+      'C:\\Downloads\\large.bin', '', 0,
+    )
+    expect(mockSetFileModTimeMillis).toHaveBeenCalledWith(
+      'C:\\Downloads\\large.bin', mtime.getTime(),
+    )
+  })
+
+  it('keeps a completed sz download when preserving its time fails', async () => {
+    const mtime = new Date('2024-03-04T05:06:07Z')
+    const s = makeDownload([[1, 2, 3]], mtime)
+    const onComplete = vi.fn()
+    const onError = vi.fn()
+    const onWarning = vi.fn()
+    mockSetFileModTimeMillis.mockRejectedValue(new Error('read-only filesystem'))
+
+    startZmodemService({ sessionId: 's1', onComplete, onError, onWarning })
+    sentryInstances[0].on_detect({ confirm: () => s.zsession })
+    await sleepTicks()
+
+    expect(onComplete).toHaveBeenCalledWith(['C:\\Downloads\\large.bin'])
+    expect(onError).not.toHaveBeenCalled()
+    expect(onWarning).toHaveBeenCalledWith(
+      'Unable to preserve modification time for large.bin: read-only filesystem',
+    )
+  })
+
+  it('keeps a completed sz download when setting modification time times out', async () => {
+    vi.useFakeTimers()
+    const mtime = new Date('2024-03-04T05:06:07Z')
+    const s = makeDownload([[1, 2, 3]], mtime)
+    const onComplete = vi.fn()
+    const onError = vi.fn()
+    const onWarning = vi.fn()
+    mockSetFileModTimeMillis.mockImplementation(() => new Promise<void>(() => {}))
+
+    try {
+      startZmodemService({ sessionId: 's1', onComplete, onError, onWarning })
+      sentryInstances[0].on_detect({ confirm: () => s.zsession })
+      await vi.advanceTimersByTimeAsync(2_000)
+      await sleepTicks()
+
+      expect(onWarning).toHaveBeenCalledWith(
+        'Unable to preserve modification time for large.bin: setting file metadata timed out',
+      )
+      await vi.advanceTimersByTimeAsync(500)
+      await sleepTicks()
+      expect(onComplete).toHaveBeenCalledWith(['C:\\Downloads\\large.bin'])
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not mark an sz download completed when cancelled during modification time update', async () => {
+    vi.useFakeTimers()
+    const mtime = new Date('2024-03-04T05:06:07Z')
+    const s = makeDownload([[1, 2, 3]], mtime)
+    const registered: Array<() => void> = []
+    const onComplete = vi.fn()
+    const onError = vi.fn()
+    mockSetFileModTimeMillis.mockImplementation(() => new Promise<void>(() => {}))
+
+    try {
+      startZmodemService({
+        sessionId: 's1', onComplete, onError, onRegister: abort => registered.push(abort),
+      })
+      sentryInstances[0].on_detect({ confirm: () => s.zsession })
+      await vi.advanceTimersByTimeAsync(0)
+      await sleepTicks()
+      expect(mockSetFileModTimeMillis).toHaveBeenCalledTimes(1)
+
+      registered[0]()
+      await vi.advanceTimersByTimeAsync(1_500)
+      await sleepTicks()
+
+      expect(mockStore.updateTransfer).not.toHaveBeenCalledWith(
+        's1', expect.any(String), expect.objectContaining({ status: 'completed' }),
+      )
+      expect(onComplete).toHaveBeenCalledWith([])
+      expect(onError).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('uses the configured sz download directory without opening a picker', async () => {
@@ -610,6 +731,61 @@ describe('startZmodemService', () => {
       btoa('root@debian13:~# '),
     )
     expect(onComplete).toHaveBeenCalledWith(['a.bin'])
+    expect(mockFileModTimeMillis).toHaveBeenCalledWith('/tmp/a.bin')
+    expect(u.zsession.send_offer).toHaveBeenCalledWith(expect.objectContaining({
+      mtime: new Date(1_700_000_000_000),
+    }))
+  })
+
+  it('continues an rz upload when reading modification time times out', async () => {
+    vi.useFakeTimers()
+    const u = makeUpload()
+    const xfer = { send: vi.fn(), end: vi.fn().mockResolvedValue(undefined) }
+    const onComplete = vi.fn()
+    const onError = vi.fn()
+    const onWarning = vi.fn()
+    mockOpenMultipleFilesDialog.mockResolvedValue(['/tmp/a.bin'])
+    mockFileModTimeMillis.mockImplementation(() => new Promise<number>(() => {}))
+    u.zsession.send_offer.mockResolvedValue(xfer)
+
+    try {
+      startZmodemService({ sessionId: 's1', onComplete, onError, onWarning })
+      sentryInstances[0].on_detect({ confirm: () => u.zsession })
+      await vi.advanceTimersByTimeAsync(2_000)
+      await sleepTicks()
+
+      expect(onWarning).toHaveBeenCalledWith(
+        'Unable to read modification time for a.bin: file metadata timed out',
+      )
+      expect(u.zsession.send_offer).toHaveBeenCalledWith(expect.objectContaining({ mtime: undefined }))
+      expect(onError).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(500)
+      await sleepTicks()
+      expect(onComplete).toHaveBeenCalledWith(['a.bin'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not send an rz offer when cancelled during modification time lookup', async () => {
+    const u = makeUpload()
+    const registered: Array<() => void> = []
+    const onComplete = vi.fn()
+    const onError = vi.fn()
+    mockOpenMultipleFilesDialog.mockResolvedValue(['/tmp/a.bin'])
+    mockFileModTimeMillis.mockImplementation(() => new Promise<number>(() => {}))
+
+    startZmodemService({
+      sessionId: 's1', onComplete, onError, onRegister: abort => registered.push(abort),
+    })
+    sentryInstances[0].on_detect({ confirm: () => u.zsession })
+    await sleepTicks()
+    registered[0]()
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+
+    expect(u.zsession.send_offer).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+    expect(onComplete).toHaveBeenCalledWith([])
   })
 
   it('restores an rz prompt arriving while backend mode is ending', async () => {

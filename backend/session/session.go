@@ -658,6 +658,12 @@ func (s *baseSession) Type() string          { return s.sessionType }
 func (s *baseSession) Title() string         { return s.title }
 func (s *baseSession) Status() SessionStatus { s.mu.RLock(); defer s.mu.RUnlock(); return s.status }
 
+// MarkConnecting includes asynchronous prerequisites, such as jump-host tunnel
+// setup, in the connection attempt's lifetime before Connect itself runs.
+func (s *baseSession) MarkConnecting() {
+	s.setStatus(StatusConnecting)
+}
+
 func (s *baseSession) SetOnDataCallback(cb func([]byte)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

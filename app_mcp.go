@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -332,7 +334,71 @@ func (a *App) mcpListSessions() []mcp.SessionSummary {
 		}
 		out = append(out, sum)
 	}
+	disambiguateSessionTitles(out, a.sessionPanelBindings())
 	return out
+}
+
+// sessionPanelBindings snapshots session→panel under the panel-log mutex so
+// title disambiguation takes the lock once instead of once per session.
+func (a *App) sessionPanelBindings() map[string]string {
+	a.panelLogMu.Lock()
+	defer a.panelLogMu.Unlock()
+	if len(a.sessionToPanel) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(a.sessionToPanel))
+	for sessionID, panelID := range a.sessionToPanel {
+		out[sessionID] = panelID
+	}
+	return out
+}
+
+// disambiguateSessionTitles appends " (n)" to duplicate session titles so MCP
+// clients can tell apart panels the UI already numbers. The UI numbers
+// duplicate panel titles in creation order (panelStore.makeTitleUnique), and a
+// panel id embeds its creation time ("panel-<unix-ms>-<rand>"), so sorting a
+// duplicate group by that timestamp reproduces the UI numbering. Sessions with
+// no panel binding keep their discovery order and sort after bound ones.
+func disambiguateSessionTitles(sums []mcp.SessionSummary, panelBySession map[string]string) {
+	groups := make(map[string][]int, len(sums))
+	for i := range sums {
+		groups[sums[i].Title] = append(groups[sums[i].Title], i)
+	}
+	for title, idxs := range groups {
+		if len(idxs) < 2 {
+			continue
+		}
+		sort.SliceStable(idxs, func(x, y int) bool {
+			ox, okx := panelCreatedAt(panelBySession[sums[idxs[x]].ID])
+			oy, oky := panelCreatedAt(panelBySession[sums[idxs[y]].ID])
+			if okx != oky {
+				return okx
+			}
+			return okx && ox < oy
+		})
+		for n, idx := range idxs {
+			if n > 0 {
+				sums[idx].Title = fmt.Sprintf("%s (%d)", title, n+1)
+			}
+		}
+	}
+}
+
+// panelCreatedAt recovers the creation time embedded in a panel id
+// ("panel-<unix-ms>-<rand>"). Unparseable ids report false.
+func panelCreatedAt(panelID string) (int64, bool) {
+	rest, ok := strings.CutPrefix(panelID, "panel-")
+	if !ok {
+		return 0, false
+	}
+	if i := strings.IndexByte(rest, '-'); i > 0 {
+		rest = rest[:i]
+	}
+	ms, err := strconv.ParseInt(rest, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return ms, true
 }
 
 // ── MCP file tools: companion file-transfer session ─────────────────────
@@ -1071,9 +1137,56 @@ func (a *App) jobRegistry() *mcp.Registry {
 // repainted rows. The AI then receives merged fragments (or nothing) for
 // everything painted above the cursor.
 const (
-	screenCols = 200
-	screenRows = 60
+	screenCols          = 200
+	screenRows          = 60
+	maxCaptureTailLines = 4096
 )
+
+// feed isolates the terminal parser from the session read loop. A parser panic
+// must disable only this capture; letting it escape would terminate the whole
+// Go process because SSH output is handled on a background goroutine outside
+// main's top-level recover.
+func (c *sessionCapture) feed(data []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			c.err = fmt.Errorf("capture disabled after terminal parser panic: %v", recovered)
+			log.Writef("mcp: capture parser panic session=%s: %v\n%s",
+				c.sessionID, recovered, debug.Stack())
+		}
+	}()
+	c.screen.Feed(data)
+}
+
+// snapshot applies the same isolation to capture reads and bounds caller
+// controlled allocation. The screen keeps only bounded scrollback, so larger
+// requests cannot return useful additional data.
+func (c *sessionCapture) snapshot(tailLines int) (screen string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.err != nil {
+		return "", c.err
+	}
+	if tailLines <= 0 {
+		tailLines = 200
+	} else if tailLines > maxCaptureTailLines {
+		tailLines = maxCaptureTailLines
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			c.err = fmt.Errorf("capture disabled after terminal snapshot panic: %v", recovered)
+			screen = ""
+			err = c.err
+			log.Writef("mcp: capture snapshot panic session=%s: %v\n%s",
+				c.sessionID, recovered, debug.Stack())
+		}
+	}()
+	return c.screen.Tail(tailLines), nil
+}
 
 // sessionScreenSize returns the emulator grid size for foreground jobs and
 // captures: the session's live PTY size when it reports one, the generous
@@ -1193,8 +1306,10 @@ func (a *App) InterruptForeground(jobID, _ string) error {
 // so the first capture includes output already displayed by the terminal.
 // Its additive taps are unsubscribed when the session disconnects.
 type sessionCapture struct {
+	sessionID string
 	mu        sync.Mutex
 	screen    *mcp.Screen
+	err       error
 	dataOff   func()
 	statusOff func()
 	// carriedSeed holds the prompt-row snapshot taken when a resize replaced
@@ -1205,7 +1320,8 @@ type sessionCapture struct {
 
 // CaptureScreen snapshots a live session's terminal screen — what the user
 // currently sees, redraw-resolved. Serves the MCP uniterm_capture tool and
-// the built-in panel's collect-output fallback.
+// the built-in panel's collect-output fallback. tailLines beyond the visible
+// rows back-fill from the emulator's bounded scrollback.
 func (a *App) CaptureScreen(sessionID string, tailLines int) (string, error) {
 	if a.sessionManager == nil {
 		return "", errors.New("session manager not initialized")
@@ -1215,12 +1331,7 @@ func (a *App) CaptureScreen(sessionID string, tailLines int) (string, error) {
 		return "", fmt.Errorf("session not found: %s", sessionID)
 	}
 	cap := a.sessionCaptureFor(s)
-	cap.mu.Lock()
-	defer cap.mu.Unlock()
-	if tailLines <= 0 {
-		tailLines = 200
-	}
-	return cap.screen.Tail(tailLines), nil
+	return cap.snapshot(tailLines)
 }
 
 // sessionCaptureFor lazily creates the emulator+tap pair for a session.
@@ -1235,12 +1346,10 @@ func (a *App) sessionCaptureFor(s session.Session) *sessionCapture {
 	}
 	cols, rows := sessionScreenSize(s)
 	screen := mcp.NewScreen(cols, rows)
-	c := &sessionCapture{screen: screen}
+	c := &sessionCapture{sessionID: s.ID(), screen: screen}
 	if taps, ok := s.(tapSource); ok {
 		c.dataOff = taps.AddDataTap(func(b []byte) {
-			c.mu.Lock()
-			screen.Feed(b)
-			c.mu.Unlock()
+			c.feed(b)
 		})
 		// Detach asynchronously: the untap helpers take the session mutex,
 		// which the tap callback itself may be running under.

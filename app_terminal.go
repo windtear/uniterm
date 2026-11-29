@@ -217,6 +217,14 @@ func (a *App) CreateSession(sessionType string, config session.ConnectionConfig)
 // x11-desktop) — those instead drive the connection via SessionStart after
 // the frontend measures cols/rows.
 func (a *App) launchConnectGoroutine(s session.Session, sessionType string, config session.ConnectionConfig) {
+	// A companion is already starting while its jump-host tunnel is being
+	// established. Publish that state before returning CreateSession so sidebar
+	// recovery cannot mistake the initial disconnected state for a dead session.
+	if sessionType == "sftp" || sessionType == "scp" || sessionType == "monitor" {
+		if pending, ok := s.(interface{ MarkConnecting() }); ok {
+			pending.MarkConnecting()
+		}
+	}
 	go func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -660,6 +668,20 @@ func (a *App) FileSize(path string) (int64, error) {
 	return info.Size(), nil
 }
 
+// FileModTimeMillis returns the source file modification time for ZMODEM
+// offers. Milliseconds avoid precision loss when crossing the JS bridge; the
+// ZMODEM sender normalizes it to the protocol's whole-second timestamp.
+func (a *App) FileModTimeMillis(path string) (int64, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return 0, fmt.Errorf("stat file: %w", err)
+	}
+	if info.IsDir() {
+		return 0, fmt.Errorf("path is a directory: %s", path)
+	}
+	return info.ModTime().UnixMilli(), nil
+}
+
 func (a *App) ReadFileChunkBase64(path string, offset int64, length int64) (string, error) {
 	if offset < 0 {
 		return "", fmt.Errorf("offset must be non-negative")
@@ -757,6 +779,25 @@ func (a *App) AppendFileBase64(path string, base64Data string, offset int64) err
 
 	if _, err := f.Write(data); err != nil {
 		return fmt.Errorf("write file: %w", err)
+	}
+	return nil
+}
+
+// SetFileModTimeMillis applies a received ZMODEM modification time without
+// allowing the final path component to escape through a symbolic link.
+func (a *App) SetFileModTimeMillis(path string, modTimeMillis int64) error {
+	if modTimeMillis <= 0 {
+		return nil
+	}
+	dir, name := filepath.Split(path)
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("open download directory: %w", err)
+	}
+	defer root.Close()
+	modTime := time.UnixMilli(modTimeMillis)
+	if err := root.Chtimes(name, modTime, modTime); err != nil {
+		return fmt.Errorf("set file modification time: %w", err)
 	}
 	return nil
 }

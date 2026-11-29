@@ -4,13 +4,15 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 	"time"
 )
 
 var (
-	mu   sync.Mutex
-	file *os.File
+	mu        sync.Mutex
+	file      *os.File
+	crashFile *os.File
 )
 
 func Init() error {
@@ -27,8 +29,13 @@ func Close() {
 	mu.Lock()
 	defer mu.Unlock()
 	if file != nil {
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
 		file.Close()
 		file = nil
+	}
+	if crashFile != nil {
+		crashFile.Close()
+		crashFile = nil
 	}
 }
 
@@ -63,5 +70,22 @@ func initLocked() error {
 		return err
 	}
 	file = f
+
+	// A recover in main cannot capture panics in other goroutines or runtime
+	// fatal errors such as concurrent map access. GUI launches may discard
+	// stderr, so give the runtime a separate, private crash sink. The file has
+	// to stay open for the life of the process: Close owns it.
+	if crashFile == nil {
+		cf, cerr := os.OpenFile(filepath.Join(dir, "crash.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if cerr != nil {
+			return fmt.Errorf("open crash log: %w", cerr)
+		}
+		if cerr := debug.SetCrashOutput(cf, debug.CrashOptions{}); cerr != nil {
+			cf.Close()
+			return fmt.Errorf("configure crash log: %w", cerr)
+		}
+		crashFile = cf
+		fmt.Fprintf(cf, "\n=== uniTerm started %s ===\n", time.Now().Format(time.RFC3339))
+	}
 	return nil
 }

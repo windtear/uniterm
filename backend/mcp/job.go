@@ -1253,10 +1253,13 @@ func (s *Screen) eraseDisplay(m int) {
 		for y := 0; y < s.y; y++ {
 			s.grid[y] = s.newRow()
 		}
-	default: // 2/3: everything
+	case 2: // whole visible screen
 		for y := range s.grid {
 			s.grid[y] = s.newRow()
 		}
+	case 3: // saved lines (scrollback), not the visible screen
+		s.scrollback = nil
+		s.sbDeclared = nil
 	}
 }
 
@@ -1291,16 +1294,25 @@ func (s *Screen) Text() string {
 	return strings.TrimRight(strings.Join(s.Lines(), "\n"), "\n")
 }
 
-// Tail returns at most the last n non-blank lines joined with "\n".
+// Tail returns at most the last n non-blank lines joined with "\n": the
+// visible grid newest-first, back-filled from scrollback when the grid alone
+// does not reach n, so output that already scrolled off the screen top is
+// still readable.
 func (s *Screen) Tail(n int) string {
 	if n <= 0 {
 		return ""
 	}
-	lines := s.Lines()
 	kept := make([]string, 0, n)
-	for i := len(lines) - 1; i >= 0 && len(kept) < n; i-- {
-		if lines[i] != "" {
-			kept = append(kept, lines[i])
+	for i := s.rows - 1; i >= 0 && len(kept) < n; i-- {
+		if line := strings.TrimRight(string(s.grid[i]), " "); line != "" {
+			kept = append(kept, line)
+		}
+	}
+	for i := len(s.scrollback) - 1; i >= 0 && len(kept) < n; i-- {
+		// Undeclared entries are pre-session screen content a scroll
+		// displaced, not part of the output stream — same rule lineAt uses.
+		if s.sbDeclared[i] && s.scrollback[i] != "" {
+			kept = append(kept, s.scrollback[i])
 		}
 	}
 	for i, j := 0, len(kept)-1; i < j; i, j = i+1, j-1 {

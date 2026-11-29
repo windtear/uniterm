@@ -395,28 +395,29 @@ function buildDynamicContext(): string {
     titleCounts.set(p!.title, (titleCounts.get(p!.title) || 0) + 1)
   }
 
-  // Second pass: build display names
-  let idx = 1
+  // Second pass: build compact entries (title + shell/ssh descriptor)
+  const entries: Array<{ name: string; desc: string }> = []
   for (const p of panels) {
     if (!p) continue
     const shellPath = p.config?.shellPath
-    const shellName = shellPath
-      ? getShellName(shellPath)
-      : (p.type === 'ssh' ? (isWindowsOpenSSHPanel(p) ? 'SSH (Windows OpenSSH)' : 'SSH (Unix-like)') : 'Unknown')
-
-    const displayName = titleCounts.get(p.title)! > 1
+    const desc = p.type === 'ssh'
+      ? (p.config
+          ? `${isWindowsOpenSSHPanel(p) ? 'ssh-win' : 'ssh'} ${p.config.user}@${p.config.host}:${p.config.port}`
+          : (isWindowsOpenSSHPanel(p) ? 'ssh-win' : 'ssh'))
+      : (shellPath ? getShellName(shellPath) : 'unknown')
+    const name = titleCounts.get(p.title)! > 1
       ? `${p.title} (id: ${p.id})`
       : p.title
+    entries.push({ name, desc })
+  }
 
-    const lineParts: string[] = []
-    lineParts.push(`  ${idx}. "${displayName}" [${shellName}]`)
-
-    if (p.type === 'ssh' && p.config) {
-      lineParts.push(` [SSH: ${p.config.user}@${p.config.host}:${p.config.port}]`)
-    }
-
-    parts.push(lineParts.join(''))
-    idx++
+  if (entries.length > 1) {
+    entries.forEach((e, i) => parts.push(`${i + 1}. "${e.name}" ${e.desc}`))
+  }
+  // Single panel keeps only the Current line; the shim still anchors on the header.
+  if (entries.length > 0) {
+    const current = entries[0]
+    parts.push(`Current: "${current.name}" ${current.desc}`)
   }
 
   // Multiple panels are ambiguous — make the model ask instead of guessing
@@ -424,8 +425,6 @@ function buildDynamicContext(): string {
   if (panels.length > 1) {
     parts.push('\nMultiple panels are associated. When the user has NOT specified which panel to run a command in, ask them first (via ask_user) instead of picking one yourself.')
   }
-
-  parts.push('\n' + '='.repeat(40))
 
   // Terminal switch detection
   const lastCtx = store.lastPanelContext

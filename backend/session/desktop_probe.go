@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package session
 
 // Remote-desktop connection probes for the "Test connection" button. Each

@@ -280,7 +280,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       },
       required: ['command', 'risk']
@@ -303,7 +303,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       },
       required: ['command', 'risk']
@@ -322,7 +322,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       }
     }
@@ -350,7 +350,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       }
     }
@@ -376,7 +376,7 @@ export const AVAILABLE_TOOLS = [
         },
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       }
     }
@@ -389,7 +389,7 @@ export const AVAILABLE_TOOLS = [
       properties: {
         panel: {
           type: 'string',
-          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS in context. Omit to use the default panel.'
+          description: 'Target panel by its title. Use the exact title from AVAILABLE PANELS (or Current) in context. Omit to use the current panel.'
         }
       }
     }

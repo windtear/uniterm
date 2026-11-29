@@ -156,6 +156,38 @@ func testDesktopSessionThroughSSHTunnel(t *testing.T, protocol string, port, tar
 	}
 }
 
+func TestFileModTimeMillisRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file.txt")
+	if err := os.WriteFile(path, []byte("data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2024, 3, 4, 5, 6, 7, 0, time.UTC)
+	if err := os.Chtimes(path, want, want); err != nil {
+		t.Fatal(err)
+	}
+
+	app := &App{}
+	gotMillis, err := app.FileModTimeMillis(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gotMillis != want.UnixMilli() {
+		t.Fatalf("FileModTimeMillis = %d, want %d", gotMillis, want.UnixMilli())
+	}
+
+	updated := want.Add(2 * time.Hour)
+	if err := app.SetFileModTimeMillis(path, updated.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !info.ModTime().Equal(updated) {
+		t.Fatalf("modtime = %v, want %v", info.ModTime(), updated)
+	}
+}
+
 func TestAppendFileBase64RejectsSymlink(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("creating symlinks may require Windows developer mode")
@@ -180,6 +212,37 @@ func TestAppendFileBase64RejectsSymlink(t *testing.T) {
 	}
 	if string(got) != "safe" {
 		t.Fatalf("symlink target changed to %q", got)
+	}
+}
+
+func TestSetFileModTimeMillisRejectsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks may require Windows developer mode")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	if err := os.WriteFile(target, []byte("safe"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "download")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+
+	err = (&App{}).SetFileModTimeMillis(link, before.ModTime().Add(time.Hour).UnixMilli())
+	if err == nil {
+		t.Fatal("SetFileModTimeMillis accepted a symbolic link")
+	}
+	after, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Fatalf("symlink target modtime changed from %v to %v", before.ModTime(), after.ModTime())
 	}
 }
 

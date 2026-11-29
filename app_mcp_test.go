@@ -705,3 +705,88 @@ func TestSendKeyInterruptReleasesForegroundLock(t *testing.T) {
 		})
 	}
 }
+
+func TestSessionCaptureFeedPanicIsContained(t *testing.T) {
+	capture := &sessionCapture{sessionID: "test"}
+
+	// A nil screen deliberately triggers the same panic boundary used around
+	// the real terminal parser. It must be converted into a sticky capture
+	// error instead of escaping the session read goroutine.
+	capture.feed([]byte("prompt"))
+	if capture.err == nil {
+		t.Fatal("feed panic was not recorded")
+	}
+
+	// Once disabled, later chunks are ignored and must not panic again.
+	capture.feed([]byte("more"))
+	if _, err := capture.snapshot(10); err == nil {
+		t.Fatal("snapshot after feed panic should return the capture error")
+	}
+}
+
+func TestSessionCaptureSnapshotPanicIsContained(t *testing.T) {
+	capture := &sessionCapture{sessionID: "test"}
+
+	if _, err := capture.snapshot(10); err == nil {
+		t.Fatal("snapshot panic was not converted to an error")
+	}
+	if capture.err == nil {
+		t.Fatal("snapshot panic was not recorded")
+	}
+}
+
+func TestDisambiguateSessionTitles(t *testing.T) {
+	sums := []mcp.SessionSummary{
+		{ID: "s-3", Title: "Tencent_p"},
+		{ID: "s-1", Title: "Tencent_p"},
+		{ID: "s-2", Title: "Tencent_p"},
+		{ID: "s-4", Title: "only"},
+		{ID: "s-6", Title: "Legal (2)"},
+	}
+	panels := map[string]string{
+		// Deliberately out of discovery order: creation time decides.
+		"s-1": "panel-1700000000001-aaa",
+		"s-2": "panel-1700000000002-bbb",
+		"s-3": "panel-1700000000003-ccc",
+		"s-4": "panel-1700000000004-ddd",
+	}
+
+	disambiguateSessionTitles(sums, panels)
+
+	want := []string{"Tencent_p (3)", "Tencent_p", "Tencent_p (2)", "only", "Legal (2)"}
+	for i, sum := range sums {
+		if sum.Title != want[i] {
+			t.Fatalf("sums[%d].Title = %q, want %q", i, sum.Title, want[i])
+		}
+	}
+}
+
+func TestDisambiguateSessionTitlesUnboundKeepsDiscoveryOrder(t *testing.T) {
+	sums := []mcp.SessionSummary{
+		{ID: "a", Title: "dup"},
+		{ID: "b", Title: "dup"},
+	}
+	panels := map[string]string{
+		// Only the second session is bound: the unbound one sorts last so the
+		// bound panel keeps the unsuffixed name, matching the UI.
+		"b": "panel-1700000000009-xxx",
+	}
+
+	disambiguateSessionTitles(sums, panels)
+
+	// Slice order is untouched; only titles are reassigned.
+	if sums[0].Title != "dup (2)" || sums[1].Title != "dup" {
+		t.Fatalf("titles = %q, %q; want \"dup (2)\", \"dup\"", sums[0].Title, sums[1].Title)
+	}
+}
+
+func TestPanelCreatedAt(t *testing.T) {
+	if ms, ok := panelCreatedAt("panel-1700000000123-ab12cd"); !ok || ms != 1700000000123 {
+		t.Fatalf("panelCreatedAt(valid) = %d, %v", ms, ok)
+	}
+	for _, bad := range []string{"", "panel-", "panel-abc-1", "sess-1700000000123-x"} {
+		if ms, ok := panelCreatedAt(bad); ok {
+			t.Fatalf("panelCreatedAt(%q) = %d, want not ok", bad, ms)
+		}
+	}
+}

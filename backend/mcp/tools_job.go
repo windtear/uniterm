@@ -162,7 +162,7 @@ type unitermInterruptIn struct {
 
 type unitermCaptureIn struct {
 	SessionID string `json:"session_id" jsonschema:"session id from list_sessions"`
-	TailLines int    `json:"tail_lines,omitempty" jsonschema:"max screen lines to return, counting back from the last non-blank line (default 200)"`
+	TailLines int    `json:"tail_lines,omitempty" jsonschema:"max screen lines to return, counting back from the last non-blank line; overflows into scrollback history (default 200)"`
 }
 
 type unitermCaptureOut struct {
@@ -217,7 +217,8 @@ func (s *Server) registerJobTools(srv *mcp.Server) {
 			Name: "uniterm_capture",
 			Description: "Take an instant snapshot of a live session's terminal screen — what the user currently sees, redraw-resolved, no escape sequences. " +
 				"Read-only. Use to check the current state, to SEE an interactive prompt (password, y/n, confirmation) before answering it with uniterm_send_key, " +
-				"or to inspect a still-running command's progress.",
+				"or to inspect a still-running command's progress. When tail_lines exceeds the visible screen, older lines are read back from the " +
+				"emulator's scrollback (bounded), so recently scrolled-off output is still reachable.",
 		}, s.toolUnitermCapture)
 		mcp.AddTool(srv, &mcp.Tool{
 			Name: "uniterm_collect_output",

@@ -6,7 +6,9 @@ import {
   SessionWriteBinary,
   AppendFileBase64,
   FileSize,
+  FileModTimeMillis,
   ReadFileChunkBase64,
+  SetFileModTimeMillis,
   OpenDirectoryDialog,
   OpenMultipleFilesDialog,
   GetSaveTempPath,
@@ -26,6 +28,7 @@ const CANCEL_QUIET_MS = 400
 const CANCEL_QUIET_CAP_MS = 8_000
 const CANCEL_QUIET_POLL_MS = 80
 const TRAILING_OUTPUT_GRACE_MS = 75
+const FILE_METADATA_TIMEOUT_MS = 2_000
 const MAX_TRAILING_OUTPUT_BYTES = 64 * 1024
 const END_MODE_ATTEMPTS = 3
 const PEER_ABORT_BEFORE_OFFER = 'peer_aborted_before_offer'
@@ -495,7 +498,9 @@ export function startZmodemService(options: ZmodemServiceOptions) {
             return
           }
           watchdog.start()
-          const result = await handleSend(zsession, sessionId, paths, drainWrites, () => aborted, abortCtl, watchdog)
+          const result = await handleSend(
+            zsession, sessionId, paths, drainWrites, () => aborted, abortCtl, watchdog, options.onWarning,
+          )
           await finishTransfer(result.files, result.hint)
         } else {
           let saveDirPromise: Promise<string> | null = null
@@ -525,6 +530,7 @@ export function startZmodemService(options: ZmodemServiceOptions) {
             zsession, sessionId, getSaveDir, () => aborted, abortCtl, watchdog,
             beginTerminalRestore,
             () => { receivedFileOffer = true },
+            options.onWarning,
           )
           await finishTransfer(files)
           // Web server mode: the staged copies land inside the worker
@@ -613,6 +619,7 @@ async function handleSend(
   isAborted: () => boolean,
   abortCtl: TransferControl,
   watchdog: ActivityWatchdog,
+  onWarning?: (warning: string) => void,
 ): Promise<{ files: string[]; hint?: string }> {
   const store = useZmodemStore()
   const files: string[] = []
@@ -622,15 +629,31 @@ async function handleSend(
     const path = entry.path
     const filename = entry.name || path.split(/[\\/]/).pop() || 'unknown'
     const transferId = `${sessionId}-up-${i}`
-    const fileSize = Number(await watchdog.race<number>(FileSize(path)))
+    const fileSizeValue = await watchdog.race<number>(FileSize(path))
+    let modTimeMillisValue = 0
+    try {
+      modTimeMillisValue = await abortable(
+        withTimeout(
+          FileModTimeMillis(path), FILE_METADATA_TIMEOUT_MS, 'file metadata timed out',
+        ),
+        abortCtl,
+      )
+    } catch (error) {
+      if (isAborted()) throw error
+      onWarning?.(`Unable to read modification time for ${filename}: ${errorMessage(error)}`)
+    }
+    const fileSize = Number(fileSizeValue)
+    const modTimeMillis = Number(modTimeMillisValue)
     store.addTransfer(sessionId, {
       id: transferId, sessionId, filename, size: fileSize, transferred: 0,
       direction: 'upload', status: 'transferring', speed: 0,
     })
 
+    if (isAborted()) throw new Error('aborted')
     const xfer: any = await abortable(
       watchdog.race((zsession as any).send_offer({
-        name: filename, size: fileSize, mode: 0o644, mtime: new Date(),
+        name: filename, size: fileSize, mode: 0o644,
+        mtime: modTimeMillis > 0 ? new Date(modTimeMillis) : undefined,
         files_remaining: paths.length - i,
         bytes_remaining: fileSize,
       })),
@@ -702,6 +725,7 @@ async function handleReceive(
   watchdog: ActivityWatchdog,
   onSessionEnd: () => void,
   onOffer: () => void,
+  onWarning?: (warning: string) => void,
 ): Promise<string[]> {
   const store = useZmodemStore()
   const files: string[] = []
@@ -726,7 +750,10 @@ async function handleReceive(
       onOffer()
       const windowsPath = /^[a-zA-Z]:[\\/]/.test(saveDir) || saveDir.startsWith('\\\\')
       const sep = windowsPath ? '\\' : '/'
-      await receiveOffer(offer, saveDir, sep, sessionId, offerCount++, store, watchdog, files)
+      await receiveOffer(
+        offer, saveDir, sep, sessionId, offerCount++, store, watchdog, files,
+        isAborted, abortCtl, onWarning,
+      )
     })()
     activeOffers.add(task)
     task.catch(err => {
@@ -747,11 +774,18 @@ async function handleReceive(
 async function receiveOffer(
   offer: any, saveDir: string, sep: string, sessionId: string, offerIndex: number,
   store: ReturnType<typeof useZmodemStore>, watchdog: ActivityWatchdog, files: string[],
+  isAborted: () => boolean, abortCtl: TransferControl,
+  onWarning?: (warning: string) => void,
 ) {
   watchdog.touch()
   const details = offer.get_details()
   const filename = safeDownloadFilename(details.name, sep === '\\')
   const size = details.size || 0
+  const modTime = details.mtime instanceof Date
+    ? details.mtime
+    : typeof details.mtime === 'number'
+      ? new Date(details.mtime * 1000)
+      : null
   const finalSavePath = `${saveDir}${saveDir.endsWith('/') || saveDir.endsWith('\\') ? '' : sep}${filename}`
   const transferId = `${sessionId}-dl-${offerIndex}`
   store.addTransfer(sessionId, {
@@ -788,6 +822,25 @@ async function receiveOffer(
     await watchdog.race(offer.accept({ on_input: onInput }))
     flush()
     await watchdog.race(pendingWrites)
+    if (size === 0 && received === 0) {
+      await watchdog.race(AppendFileBase64(finalSavePath, '', 0))
+    }
+    if (modTime && Number.isFinite(modTime.getTime()) && modTime.getTime() > 0) {
+      try {
+        await abortable(
+          withTimeout(
+            SetFileModTimeMillis(finalSavePath, modTime.getTime()),
+            FILE_METADATA_TIMEOUT_MS,
+            'setting file metadata timed out',
+          ),
+          abortCtl,
+        )
+      } catch (error) {
+        if (isAborted()) throw error
+        onWarning?.(`Unable to preserve modification time for ${filename}: ${errorMessage(error)}`)
+      }
+    }
+    if (isAborted()) throw new Error('aborted')
     store.updateTransfer(sessionId, transferId, { status: 'completed', transferred: received })
     files.push(finalSavePath)
   } catch (err) {
@@ -849,9 +902,11 @@ function createTransferControl(): TransferControl {
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>, timeoutMs: number, message = 'cancel write timed out',
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('cancel write timed out')), timeoutMs)
+    const timer = setTimeout(() => reject(new Error(message)), timeoutMs)
     promise.then(
       value => { clearTimeout(timer); resolve(value) },
       error => { clearTimeout(timer); reject(error) },
