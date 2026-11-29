@@ -4,9 +4,9 @@
 package main
 
 import (
-	goruntime "runtime"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 
 	"github.com/google/uuid"
@@ -34,14 +34,16 @@ type CredentialStatus struct {
 func newOptionalManagers() *optionalManagers { return nil }
 
 type AppInfo struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
+	Name     string          `json:"name"`
+	Version  string          `json:"version"`
+	Features map[string]bool `json:"features"`
 }
 
 func (a *App) GetAppInfo() AppInfo {
 	return AppInfo{
-		Name:    "Carrear's Terminal",
-		Version: Version,
+		Name:     "Carrear's Terminal",
+		Version:  Version,
+		Features: appFeatureFlags(),
 	}
 }
 
