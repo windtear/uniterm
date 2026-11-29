@@ -1,5 +1,5 @@
-//go:build windows
-// +build windows
+//go:build !ssh_only && windows
+// +build !ssh_only,windows
 
 package update
 

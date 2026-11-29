@@ -1,5 +1,5 @@
-//go:build !windows && !darwin && !linux
-// +build !windows && !darwin && !linux
+//go:build !ssh_only && !windows && !linux && !darwin
+// +build !ssh_only,!windows,!linux,!darwin
 
 package update
 

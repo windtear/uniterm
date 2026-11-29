@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package update
 
 // UpdateAsset is one downloadable release artifact. Candidates are returned

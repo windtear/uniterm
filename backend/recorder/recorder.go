@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 // Package recorder implements terminal session recording and replay support
 // using the asciinema cast v2 format.
 //

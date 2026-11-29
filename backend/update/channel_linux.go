@@ -1,5 +1,5 @@
-//go:build linux
-// +build linux
+//go:build !ssh_only && linux
+// +build !ssh_only,linux
 
 package update
 

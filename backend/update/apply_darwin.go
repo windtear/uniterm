@@ -1,5 +1,5 @@
-//go:build darwin
-// +build darwin
+//go:build !ssh_only && darwin
+// +build !ssh_only,darwin
 
 package update
 

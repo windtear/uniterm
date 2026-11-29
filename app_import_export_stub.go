@@ -3,10 +3,7 @@
 
 package main
 
-import (
-	"github.com/ys-ll/uniterm/backend/importer"
-	"github.com/ys-ll/uniterm/backend/session"
-)
+import "github.com/ys-ll/uniterm/backend/session"
 
 func (a *App) ExportConnections(destPath, password string) error {
 	return errOptionalFeature
@@ -16,7 +13,13 @@ func (a *App) ExportConnectionsData(password string) (string, error) {
 	return "", errOptionalFeature
 }
 
-func (a *App) ParseImportFile(format, srcPath, password string) (*importer.ImportResult, error) {
+type importResult struct {
+	Groups      []session.ConnectionGroup  `json:"groups"`
+	Connections []session.ConnectionConfig `json:"connections"`
+	Warnings    []string                   `json:"warnings"`
+}
+
+func (a *App) ParseImportFile(format, srcPath, password string) (*importResult, error) {
 	return nil, errOptionalFeature
 }
 

@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package sync
 
 import (
@@ -19,15 +22,6 @@ type GitRepo struct {
 	repo     *git.Repository
 	repoPath string
 }
-
-type SyncDirection int
-
-const (
-	SyncNone SyncDirection = iota
-	SyncPush
-	SyncPull
-	SyncConflict
-)
 
 // CloneOrOpen opens the repo at repoPath, or clones it from the given URL.
 func CloneOrOpen(repoPath, repoURL, branch, username, token string) (*GitRepo, error) {

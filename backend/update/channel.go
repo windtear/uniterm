@@ -1,3 +1,6 @@
+//go:build !ssh_only
+// +build !ssh_only
+
 package update
 
 // Channel describes how the running install should be updated.
