@@ -1,7 +1,7 @@
 import type { ConnectionConfig } from '../types/session'
 import { useIdentityStore } from '../stores/identityStore'
 import {
-  CATEGORY_META, CATEGORY_ORDER, FORM_VISIBLE_CONNECTION_TYPES, connectionTypeFormLabel, typeFilterKey,
+  CATEGORY_META, CATEGORY_ORDER, CONNECTION_TYPES, FORM_VISIBLE_CONNECTION_TYPES, connectionTypeFormLabel, typeFilterKey,
   defaultPortFor, isSqlDbType,
 } from './connectionTypes'
 

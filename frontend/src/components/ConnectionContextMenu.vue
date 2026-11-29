@@ -8,7 +8,7 @@
     <!-- Companion views: session type is not derivable from config.type.
          Hidden when the connection disables file transfer ('none'). -->
     <MenuItem v-if="config?.type === 'ssh' && connectFileMenuKey(config)" @click="onConnectClick($event, 'file')">{{ t(connectFileMenuKey(config)) }}</MenuItem>
-    <MenuItem v-if="config?.type === 'wsl'" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
+    <MenuItem v-if="config?.type === 'wsl' && !SSH_ONLY" @click="onConnectClick($event, 'wsl-file')">{{ t('sidebar.connectWslFile') }}</MenuItem>
     <MenuItem v-if="config?.type === 'ssh' && !SSH_ONLY" @click="onConnectClick($event, 'monitor')">{{ t('sidebar.connectMonitor') }}</MenuItem>
     <!-- Launch the OS-native mstsc client instead of the built-in RDP one (#1520). -->
     <MenuItem v-if="!SSH_ONLY && config?.type === 'rdp' && isWindows" @click="onLaunchMstsc">{{ t('sidebar.openInMstsc') }}</MenuItem>

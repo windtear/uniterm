@@ -116,6 +116,7 @@ export async function launchMonitor(config: ConnectionConfig, opts: LaunchOption
 // Open the WSL distro's file browser (wsl-file session over //wsl.localhost).
 // Never persists — it is a transient view of the wsl connection.
 export async function launchWslFileBrowser(config: ConnectionConfig, opts: LaunchOptions = {}) {
+  if (SSH_ONLY) return
   const fileConfig: ConnectionConfig = { ...config, type: 'wsl-file' }
   await runSpec('wsl-file', fileConfig, SPECS['wsl-file'], { ...opts, persist: false })
 }
@@ -123,6 +124,7 @@ export async function launchWslFileBrowser(config: ConnectionConfig, opts: Launc
 // Open the local file browser (local-file session: dual-pane local view).
 // Never persists — it is a transient companion view of a local terminal.
 export async function launchLocalFileBrowser(config: ConnectionConfig, opts: LaunchOptions = {}) {
+  if (SSH_ONLY) return
   const fileConfig: ConnectionConfig = { ...config, type: 'local-file' }
   await runSpec('local-file', fileConfig, SPECS['local-file'], { ...opts, persist: false })
 }

@@ -1147,7 +1147,7 @@ function onCtxConnect(targets: ConnectionConfig[], kind: 'file' | 'wsl-file' | '
   for (const c of targets) {
     if (kind === 'file') window.dispatchEvent(new CustomEvent('app:connect-sftp', { detail: c }))
     else if (kind === 'monitor' && !SSH_ONLY) window.dispatchEvent(new CustomEvent('app:connect-monitor', { detail: c }))
-    else if (kind === 'wsl-file') window.dispatchEvent(new CustomEvent('app:connect-wsl-file', { detail: c }))
+    else if (kind === 'wsl-file' && !SSH_ONLY) window.dispatchEvent(new CustomEvent('app:connect-wsl-file', { detail: c }))
     else emit('connect', c, event ? !!(event.ctrlKey || event.metaKey) : false)
   }
 }

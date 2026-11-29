@@ -20,7 +20,7 @@ func ProbeConnection(config ConnectionConfig) (string, error) {
 		return probeSFTP(config)
 	case "scp":
 		return probeSCP(config)
-	case "local", "wsl":
+	case "local":
 		return probeLocalTerminal(config)
 	default:
 		return optionalProbeConnection(config)

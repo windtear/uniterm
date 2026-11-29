@@ -88,6 +88,7 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function getActiveWslPanelId(): string | null {
+    if (SSH_ONLY) return null
     const pid = tabStore.getActivePanelId()
     if (!pid) return null
     const panel = panelStore.getPanel(pid)
@@ -118,7 +119,7 @@ export const useCompanionStore = defineStore('companion', () => {
   }
 
   function isWslPanel(pid: string | null): boolean {
-    if (!pid) return false
+    if (SSH_ONLY || !pid) return false
     return panelStore.getPanel(pid)?.type === 'wsl'
   }
 
@@ -268,17 +269,10 @@ export const useCompanionStore = defineStore('companion', () => {
         sessionStore.initSession(info.id)
         return info.id
       }
-      // Local terminals browse the local filesystem — the local-file session
-      // (dual local views; no credentials, no transport).
+      // Local terminal companion files stay on the SSH/SFTP browser in the
+      // SSH-only profile; the local-file dual-pane session is excluded.
       if (isLocalPanel(sshPanelId)) {
-        config.type = 'local-file'
-        const info = await CreateSession('local-file', config)
-        entries.value = {
-          ...entries.value,
-          [sshPanelId]: { ...entries.value[sshPanelId], sftpSessionId: info.id, creatingSftp: false },
-        }
-        sessionStore.initSession(info.id)
-        return info.id
+        return null
       }
       // Honor the connection's file-transfer protocol preference: 'scp' for
       // hosts without an SFTP subsystem, 'sftp' (default) otherwise. 'none'

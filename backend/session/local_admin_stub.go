@@ -1,5 +1,5 @@
-//go:build !windows && !ssh_only
-// +build !windows,!ssh_only
+//go:build !windows
+// +build !windows
 
 package session
 

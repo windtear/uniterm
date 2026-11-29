@@ -172,10 +172,9 @@
           <MenuItem v-if="SSH_ONLY && !webServerMode" @click="openCategory('tunnels')">{{ t('settings.tunnels') }}</MenuItem>
         </MenuSubmenu>
 
-        <!-- 网络工具箱子菜单：网络扫描 / 本地服务 / SSH隧道。Server deployments
-             hide local services: the servers bind inside the container and
-             share its filesystem, so "local" files/fports are not the browser
-             user's machine. -->
+        <!-- Network scanning / local services / capture / firewall stay out of
+             the SSH-only build; tunnel management remains under the connection
+             toolbox so jump-host and port-forward tunnels stay reachable. -->
         <MenuSubmenu v-if="!SSH_ONLY" :label="t('menu.networkToolbox')">
           <MenuItem @click="openNetscan">{{ t('netscan.title') }}</MenuItem>
           <MenuItem v-if="features.enabled('localServices')" @click="openLocalServices">{{ t('localsrv.title') }}</MenuItem>

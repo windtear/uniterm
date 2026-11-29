@@ -220,6 +220,7 @@ import NetworkScanTabContent from './components/netscan/NetworkScanTabContent.vu
 import PacketCaptureTabContent from './components/packetcap/PacketCaptureTabContent.vue'
 import FirewallTabContent from './components/firewall/FirewallTabContent.vue'
 import HostKeyChangedDialog from './components/HostKeyChangedDialog.vue'
+import LocalServices from './components/localsrv/LocalServices.vue'
 import WorkspaceContent from './components/WorkspaceContent.vue'
 import FileTabContent from './components/FileTabContent.vue'
 import RDPTabContent from './components/RDPTabContent.vue'
@@ -1752,7 +1753,10 @@ function onSidebarConnect(config: ConnectionConfig, kind?: 'file' | 'wsl-file' |
     if (SSH_ONLY) return
     return void openMonitorPanel(config, prevStart)
   }
-  if (kind === 'wsl-file') return void launchWslFileBrowser(config, { prevStart })
+  if (kind === 'wsl-file') {
+    if (SSH_ONLY) return
+    return void launchWslFileBrowser(config, { prevStart })
+  }
   return onConnect(config)
 }
 
@@ -2010,8 +2014,12 @@ function getShellLabel(path: string): string {
 }
 
 async function createLocalTerminalWithShell(shellPath: string, keepOpen?: boolean) {
-  // A `wsl://<distro>` shell opens a dedicated WSL terminal (own session type),
-  // everything else stays a normal local terminal.
+  // SSH-only keeps the plain local terminal; WSL distro terminals and their
+  // file companions are excluded with the rest of the optional connection types.
+  if (SSH_ONLY) {
+    await createLocalTerminal(shellPath, keepOpen)
+    return
+  }
   const distro = parseWslFromShell(shellPath)
   if (distro) return createWslTerminal(distro, keepOpen)
   await createLocalTerminal(shellPath, keepOpen)

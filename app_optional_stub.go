@@ -5,8 +5,6 @@ package main
 
 import (
 	"errors"
-	"net/http"
-	"net/url"
 
 	"github.com/ys-ll/uniterm/backend/session"
 )
@@ -20,23 +18,10 @@ type ClipboardFileInfo struct {
 	LastModified int64  `json:"lastModified"`
 }
 
-type mcpApprovalVerdict struct{}
-type sessionCapture struct{}
-type mcpRegistryStub struct{}
-type mcpTransferOutcome struct{}
-
-func (a *App) mcpDispatchTransferEvent(payload map[string]any) {}
-func (a *App) StartMCP() error                                 { return nil }
-func (a *App) StartMCPClient()                                 {}
-func (a *App) closeRDPKeyboard()                               {}
-func (a *App) reloadMCPClientsAfterSync()                      {}
+func (a *App) closeRDPKeyboard() {}
 func (a *App) createContainerFileSession(config session.ConnectionConfig) (*session.SessionInfo, error) {
 	return nil, errOptionalFeature
 }
-func (a *App) sessionCaptureFor(s session.Session) *sessionCapture { return nil }
-func (a *App) removeCapture(sessionID string)                      {}
-func (a *App) jobRegistry() *mcpRegistryStub                       { return nil }
-func llmProxy(req *http.Request) (*url.URL, error)                 { return nil, nil }
 
 func init() {
 	// Reserved for ssh-only stubs; clink/local terminal profile setup remains

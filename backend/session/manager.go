@@ -35,8 +35,6 @@ func (sm *SessionManager) Create(sessionType string, config ConnectionConfig) (S
 		s = NewSCPSession(config.ID)
 	case "local":
 		s = NewLocalSession(config.ID)
-	case "wsl":
-		s = NewWSLSession(config.ID)
 	default:
 		return optionalCreate(sessionType, config)
 	}
