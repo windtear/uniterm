@@ -18,13 +18,13 @@ type bootstrap struct {
 	DataDir string `json:"dataDir,omitempty"`
 }
 
-// DefaultDataDir returns the OS user-config data dir (<UserConfigDir>/uniTerm).
+// DefaultDataDir returns the OS user-config data dir (<UserConfigDir>/<data dir name>).
 func DefaultDataDir() (string, error) {
 	cfg, err := os.UserConfigDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(cfg, "uniTerm"), nil
+	return filepath.Join(cfg, dataDirName()), nil
 }
 
 func exeDir() (string, error) {

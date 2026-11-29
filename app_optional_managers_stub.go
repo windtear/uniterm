@@ -4,14 +4,19 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/ys-ll/uniterm/backend/credentials"
+	"github.com/ys-ll/uniterm/backend/log"
 	"github.com/ys-ll/uniterm/backend/platform"
 	"github.com/ys-ll/uniterm/backend/session"
+	"github.com/ys-ll/uniterm/backend/store"
 )
 
 type optionalManagers struct{}
@@ -89,11 +94,191 @@ func (a *App) GetDataDirInfo() (DataDirInfo, error) {
 	if a.dataDir == "" {
 		return DataDirInfo{DataDir: "", Type: "default", FirstRun: true}, nil
 	}
-	return DataDirInfo{DataDir: a.dataDir, Type: "default", FirstRun: false}, nil
+	return DataDirInfo{DataDir: a.dataDir, Type: a.dataDirType(), FirstRun: false}, nil
 }
 
+// SetDataDir restores the desktop data-directory picker in SSH-only builds.
+// The system/default directory is intentionally unavailable; portable and
+// explicit custom directories remain selectable.
 func (a *App) SetDataDir(kind, customDir string, migrate bool) error {
-	return errOptionalFeature
+	if kind == "default" {
+		return errors.New("system default data directory is unavailable in SSH-only build")
+	}
+	target, err := dataDirFor(kind, customDir)
+	if err != nil {
+		return err
+	}
+	if a.dataDir != "" && dataDirContains(a.dataDir, target) {
+		return fmt.Errorf("the chosen directory is the current data dir (or inside it): %s", target)
+	}
+	if !isWritable(target) {
+		return fmt.Errorf("directory not writable: %s", target)
+	}
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		return err
+	}
+
+	if a.dataDir == "" {
+		a.dataDir = target
+		if err := store.WriteBootstrap(kind, customDir); err != nil {
+			log.Writef("bootstrap write failed (data dir pointer): %v", err)
+		}
+		a.initStores(target, false)
+		a.emit("app:dataDirReady", target)
+		return nil
+	}
+
+	if migrate {
+		if err := copyDir(a.dataDir, target); err != nil {
+			return err
+		}
+		if cs := a.credentialStore; cs != nil {
+			st := cs.Status()
+			if st.Mode == credentials.ModeKeychain && st.Unlocked {
+				if err := credentials.New(target, credentialKeychain()).Rekey(credentials.ModeKeychain, nil, cs.Key()); err != nil {
+					return err
+				}
+			}
+		}
+	} else if !dirUnlockable(target) {
+		return errors.New("cannot unlock credentials in the target directory")
+	}
+	if err := store.WriteBootstrap(kind, customDir); err != nil {
+		log.Writef("bootstrap write failed (migrate pointer): %v", err)
+	}
+	if migrate {
+		if err := removeDataDir(a.dataDir); err != nil {
+			return err
+		}
+	}
+	return errors.New("restart required")
+}
+
+func (a *App) dataDirType() string {
+	if dd, err := store.ResolveDataDir(); err == nil {
+		return dd.Type
+	}
+	return "custom"
+}
+
+func dataDirContains(dir, sub string) bool {
+	dir, sub = filepath.Clean(dir), filepath.Clean(sub)
+	if goruntime.GOOS == "windows" {
+		dir, sub = strings.ToLower(dir), strings.ToLower(sub)
+	}
+	if dir == sub {
+		return true
+	}
+	rel, err := filepath.Rel(dir, sub)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+func dataDirFor(kind, customDir string) (string, error) {
+	switch kind {
+	case "portable":
+		exe, err := os.Executable()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(filepath.Dir(exe), "data"), nil
+	case "custom":
+		if customDir == "" {
+			return "", errors.New("custom dir required")
+		}
+		return customDir, nil
+	default:
+		return "", fmt.Errorf("unknown data dir kind %q", kind)
+	}
+}
+
+func isWritable(dir string) bool {
+	probe := filepath.Join(dir, ".probe")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false
+	}
+	if err := os.WriteFile(probe, []byte("x"), 0o600); err != nil {
+		return false
+	}
+	_ = os.Remove(probe)
+	return true
+}
+
+func removeDataDir(src string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == src {
+			return nil
+		}
+		rel, _ := filepath.Rel(src, path)
+		if skipMigrate(rel) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+		if info.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+}
+
+func copyDir(src, dst string) error {
+	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(src, path)
+		if skipMigrate(rel) {
+			if info.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		if info.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, info.Mode())
+	})
+}
+
+func skipMigrate(rel string) bool {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	for _, p := range parts {
+		if p == ".git" {
+			return true
+		}
+	}
+	switch parts[0] {
+	case "sync-repo", "sync-repo.git", "sync-config.json", "bootstrap.json":
+		return true
+	}
+	return false
+}
+
+func dirUnlockable(target string) bool {
+	meta, err := credentials.ReadMeta(target)
+	if err != nil || meta == nil {
+		return true
+	}
+	probe := credentials.New(target, credentialKeychain())
+	if err := probe.AutoUnlock(); err != nil {
+		return false
+	}
+	return probe.Status().Unlocked
 }
 
 func (a *App) GetCredentialStatus() (CredentialStatus, error) {

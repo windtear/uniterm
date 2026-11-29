@@ -10,8 +10,6 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-var keychainService = "uniTerm"
-
 // SecretStore replaces the platform keychain as the backing storage of a
 // Keychain. Headless server containers have no OS keychain (no Secret
 // Service D-Bus), so the server build wires an encrypted-file store here;

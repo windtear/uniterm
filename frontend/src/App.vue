@@ -535,7 +535,7 @@ async function checkCredentials() {
     // Server mode: the gateway already pins each worker to its own isolated
     // default directory, and the alternatives (exe-relative portable, global
     // custom path) would break per-user isolation. Take the default silently.
-    if (await isWebServerMode()) {
+    if (await isWebServerMode() && !SSH_ONLY) {
       await credStore.selectDataDir('default', '', false)
     } else {
       dataDirVisible.value = true

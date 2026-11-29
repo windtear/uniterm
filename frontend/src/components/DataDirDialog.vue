@@ -11,7 +11,7 @@
     <el-form label-width="6.25rem" class="datadir-form">
       <el-form-item :label="t('config.dataDir')">
         <el-select v-model="kind" style="width: 100%">
-          <el-option :label="t('dataDir.default')" value="default" />
+          <el-option :label="t('dataDir.default')" value="default" :disabled="SSH_ONLY" />
           <el-option :label="t('dataDir.portable')" value="portable" />
           <el-option :label="t('dataDir.custom')" value="custom" />
         </el-select>
@@ -38,6 +38,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { useCredentialStore } from '../stores/credentialStore'
+import { SSH_ONLY } from '../features/sshOnly'
 import { OpenDirectoryDialog } from '../../bindings/github.com/ys-ll/uniterm/app'
 
 const props = defineProps<{ visible: boolean; firstRun: boolean }>()
@@ -45,7 +46,7 @@ const emit = defineEmits<{ (e: 'update:visible', v: boolean): void; (e: 'done', 
 
 const { t } = useI18n()
 const cred = useCredentialStore()
-const kind = ref<'default' | 'portable' | 'custom'>('default')
+const kind = ref<'default' | 'portable' | 'custom'>(SSH_ONLY ? 'portable' : 'default')
 const customDir = ref('')
 const migrate = ref(true)
 const submitting = ref(false)
@@ -55,8 +56,9 @@ const errorMsg = ref('')
 // reflects where config actually lives rather than always "default".
 watch(() => props.visible, (v) => {
   if (!v) return
-  kind.value = cred.dataDirInfo.type
-  customDir.value = cred.dataDirInfo.type === 'custom' ? cred.dataDirInfo.dataDir : ''
+  const currentType = cred.dataDirInfo.type
+  kind.value = SSH_ONLY && currentType === 'default' ? 'portable' : currentType
+  customDir.value = currentType === 'custom' ? cred.dataDirInfo.dataDir : ''
   errorMsg.value = ''
 })
 

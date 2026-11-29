@@ -120,11 +120,6 @@ func detectExternalEditors() []ExternalEditorOption {
 	return out
 }
 
-// macBundleID is the app's bundle identifier. Wails derives the default
-// identifier from wails.json's "name" as com.wails.<name>, and this project
-// ships no custom build/darwin/Info.plist, so it resolves to com.wails.uniTerm.
-const macBundleID = "com.wails.uniTerm"
-
 // configureMacKeyRepeat disables macOS's press-and-hold accent picker for this
 // app's bundle only, so that holding a key down produces continuous key-repeat
 // input in the terminal (matching Windows behaviour) instead of popping up the
